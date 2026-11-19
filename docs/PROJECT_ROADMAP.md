@@ -143,7 +143,7 @@
 
 | ID | المهمة | معيار القبول | Blocked by |
 |---|---|---|---|
-| `[ ]` T-3.1 | Branches CRUD | soft delete + partial unique | — |
+| `[x]` T-3.1 | Branches CRUD | soft delete + partial unique | — |
 | `[ ]` T-3.2 | Knowledge sources CRUD | `is_active` فقط، لا حذف لمستخدم | — |
 | `[ ]` T-3.3 | `EnglishNameNormalizer` (Uppercase + أول حرفين `A-Z`) | Unit: Muhammad→MU، Ali→AL، Sarah→SA | — |
 | `[!]` T-3.4 | اختبارات الحالات الحدّية (§9.3) | اسم أقل من حرفين، رموز، fallback | **P-03** |

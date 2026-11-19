@@ -1,14 +1,20 @@
 <?php
 
+use App\Http\Controllers\Api\V1\CreateBranchController;
 use App\Http\Controllers\Api\V1\CreateCoAdminController;
 use App\Http\Controllers\Api\V1\CreateSpecialistController;
 use App\Http\Controllers\Api\V1\DeactivateUserController;
+use App\Http\Controllers\Api\V1\DeleteBranchController;
+use App\Http\Controllers\Api\V1\ListBranchesController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\ReactivateUserController;
+use App\Http\Controllers\Api\V1\ShowBranchController;
+use App\Http\Controllers\Api\V1\UpdateBranchController;
 use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Models\Branch;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
@@ -54,4 +60,20 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:manageUserPermissions,user')
         ->put('/users/{user}/permissions', UpdateUserPermissionsController::class);
+
+    // Branches: soft delete only; names are unique among non-deleted rows.
+    Route::middleware('can:viewAny,'.Branch::class)
+        ->get('/branches', ListBranchesController::class);
+
+    Route::middleware('can:create,'.Branch::class)
+        ->post('/branches', CreateBranchController::class);
+
+    Route::middleware('can:view,branch')
+        ->get('/branches/{branch}', ShowBranchController::class);
+
+    Route::middleware('can:update,branch')
+        ->patch('/branches/{branch}', UpdateBranchController::class);
+
+    Route::middleware('can:delete,branch')
+        ->delete('/branches/{branch}', DeleteBranchController::class);
 });
