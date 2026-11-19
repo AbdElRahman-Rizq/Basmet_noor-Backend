@@ -2,19 +2,24 @@
 
 use App\Http\Controllers\Api\V1\CreateBranchController;
 use App\Http\Controllers\Api\V1\CreateCoAdminController;
+use App\Http\Controllers\Api\V1\CreateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\CreateSpecialistController;
 use App\Http\Controllers\Api\V1\DeactivateUserController;
 use App\Http\Controllers\Api\V1\DeleteBranchController;
 use App\Http\Controllers\Api\V1\ListBranchesController;
+use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\ReactivateUserController;
 use App\Http\Controllers\Api\V1\ShowBranchController;
+use App\Http\Controllers\Api\V1\ShowKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
+use App\Http\Controllers\Api\V1\UpdateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\Branch;
+use App\Models\KnowledgeSource;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
@@ -76,4 +81,17 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:delete,branch')
         ->delete('/branches/{branch}', DeleteBranchController::class);
+
+    // Knowledge sources: activation only, never deletion (D-024).
+    Route::middleware('can:viewAny,'.KnowledgeSource::class)
+        ->get('/knowledge-sources', ListKnowledgeSourcesController::class);
+
+    Route::middleware('can:create,'.KnowledgeSource::class)
+        ->post('/knowledge-sources', CreateKnowledgeSourceController::class);
+
+    Route::middleware('can:view,knowledgeSource')
+        ->get('/knowledge-sources/{knowledgeSource}', ShowKnowledgeSourceController::class);
+
+    Route::middleware('can:update,knowledgeSource')
+        ->patch('/knowledge-sources/{knowledgeSource}', UpdateKnowledgeSourceController::class);
 });
