@@ -147,7 +147,7 @@
 | `[x]` T-3.2 | Knowledge sources CRUD | `is_active` فقط، لا حذف لمستخدم | — |
 | `[x]` T-3.3 | `EnglishNameNormalizer` (Uppercase + أول حرفين `A-Z`) | Unit: Muhammad→MU، Ali→AL، Sarah→SA | — |
 | `[!]` T-3.4 | اختبارات الحالات الحدّية (§9.3) | اسم أقل من حرفين، رموز، fallback | **P-03** |
-| `[ ]` T-3.5 | `ChildCodeGenerator` (SEQUENCE) للاختبارات المؤكدة | يعمل داخل transaction؛ لا fallback | — |
+| `[x]` T-3.5 | `ChildCodeGenerator` (SEQUENCE) للاختبارات المؤكدة | يعمل داخل transaction؛ لا fallback | — |
 | `[ ]` T-3.6a | تسجيل طفل لحساب ولي أمر **قائم** + الإقرارات الثلاثة | أي إقرار ناقص → rollback كامل · ✅ **P-12 محسوم (D-050)** — التنفيذ في Gate D | — |
 | `[!]` T-3.6b | إنشاء/إعادة استخدام ولي أمر جديد (Find-or-Create) | لا تكرار + 422 عند التعارض | **P-01/P-32/P-04 (Parent Name)/P-29** |
 | `[ ]` T-3.7 | اختبارات الإقرارات (§10.2) | 10 حالات · ✅ **P-12 محسوم (D-050)** — الاختبارات التطبيقية في Gate D | — |
