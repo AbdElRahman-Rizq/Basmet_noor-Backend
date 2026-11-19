@@ -3,9 +3,11 @@
 namespace App\Providers;
 
 use App\Models\Branch;
+use App\Models\Child;
 use App\Models\KnowledgeSource;
 use App\Models\User;
 use App\Policies\BranchPolicy;
+use App\Policies\ChildPolicy;
 use App\Policies\KnowledgeSourcePolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
@@ -23,6 +25,7 @@ class AuthServiceProvider extends ServiceProvider
     {
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Branch::class, BranchPolicy::class);
+        Gate::policy(Child::class, ChildPolicy::class);
         Gate::policy(KnowledgeSource::class, KnowledgeSourcePolicy::class);
 
         Gate::before(function (?User $user, string $ability): ?bool {

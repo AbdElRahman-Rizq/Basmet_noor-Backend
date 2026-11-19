@@ -26,6 +26,13 @@ final class ApiExceptionRenderer
     public static function render(Throwable $e, Request $request): JsonResponse
     {
         return match (true) {
+            $e instanceof ChildRegistrationException => ApiResponse::error(
+                $e->errorCode,
+                $e->getMessage(),
+                422,
+                $e->details,
+            ),
+
             $e instanceof ValidationException => ApiResponse::error(
                 'VALIDATION_ERROR',
                 'Validation failed',

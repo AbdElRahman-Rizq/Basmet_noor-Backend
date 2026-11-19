@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\ReactivateUserController;
+use App\Http\Controllers\Api\V1\RegisterChildController;
 use App\Http\Controllers\Api\V1\ShowBranchController;
 use App\Http\Controllers\Api\V1\ShowKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\Branch;
+use App\Models\Child;
 use App\Models\KnowledgeSource;
 use App\Models\User;
 use App\Support\ApiResponse;
@@ -94,4 +96,9 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:update,knowledgeSource')
         ->patch('/knowledge-sources/{knowledgeSource}', UpdateKnowledgeSourceController::class);
+
+    // Children: registration against an existing parent account. Identity is
+    // never derived from a phone number and the child name is request-only.
+    Route::middleware('can:create,'.Child::class)
+        ->post('/children', RegisterChildController::class);
 });
