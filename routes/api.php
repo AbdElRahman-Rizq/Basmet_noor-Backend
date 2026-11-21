@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\ConfirmWorkbookImportController;
 use App\Http\Controllers\Api\V1\CreateBranchController;
 use App\Http\Controllers\Api\V1\CreateCoAdminController;
 use App\Http\Controllers\Api\V1\CreateKnowledgeSourceController;
@@ -107,4 +108,9 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
     // never turned into domain data without a separate explicit confirmation.
     Route::middleware('can:create,'.Child::class)
         ->post('/imports/preview', PreviewWorkbookImportController::class);
+
+    // Confirmation is a separate, explicit step. It re-parses the privately
+    // stored workbook and writes everything in one transaction.
+    Route::middleware('can:create,'.Child::class)
+        ->post('/imports/{token}/confirm', ConfirmWorkbookImportController::class);
 });

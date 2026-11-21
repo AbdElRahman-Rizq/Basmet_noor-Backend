@@ -24,6 +24,7 @@ final class ImportSession
         public readonly CarbonImmutable $expiresAt,
         public readonly string $status = 'previewing',
         public readonly array $summary = [],
+        public readonly string $importId = '',
     ) {}
 
     public function isExpired(): bool

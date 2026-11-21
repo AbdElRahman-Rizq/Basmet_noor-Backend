@@ -79,6 +79,21 @@ final class WorkbookPreviewService
         array $input,
         ImportSession $session,
     ): ImportPreview {
+        return $this->evaluate($path, $extension, $input, $session)->preview;
+    }
+
+    /**
+     * Parse and validate the workbook once, returning both the value-free
+     * preview and the in-memory execution records for eligible rows.
+     *
+     * @param  array<string, mixed>  $input  Validated request input.
+     */
+    public function evaluate(
+        string $path,
+        string $extension,
+        array $input,
+        ImportSession $session,
+    ): ImportEvaluation {
         $workbook = $this->parser->parse($path, 'workbook.'.$extension);
 
         $registration = $workbook->sheet('registration');
@@ -88,9 +103,9 @@ final class WorkbookPreviewService
             ? $this->resolveParent($input['parent_id'] ?? null)
             : [null, null];
 
-        $consentError = $registration !== null && $registration->rows !== []
-            ? $this->consentError($input)
-            : null;
+        [$resolvedConsents, $consentError] = $registration !== null && $registration->rows !== []
+            ? $this->consentContext($input)
+            : [[], null];
 
         $knowledgeSources = KnowledgeSource::query()
             ->where('is_active', true)
@@ -102,6 +117,7 @@ final class WorkbookPreviewService
             : [];
 
         $rows = [];
+        $records = [];
         $unsupportedFields = [];
         $unmappedColumns = [];
         $sheetNames = [];
@@ -117,16 +133,22 @@ final class WorkbookPreviewService
 
             if ($key === 'registration') {
                 foreach ($sheet->rows as $row) {
-                    $preview = $this->registrationRow(
+                    [$preview, $record] = $this->registrationRow(
                         $sheet,
                         $row,
                         $parent,
                         $parentError,
+                        $resolvedConsents,
                         $consentError,
                         $knowledgeSources,
                     );
 
                     $rows[] = $preview;
+
+                    if ($record !== null) {
+                        $records[] = $record;
+                    }
+
                     $unsupportedFields[$sheet->name] = $this->mergeFields(
                         $unsupportedFields[$sheet->name] ?? [],
                         $this->unsupportedFieldsFrom($preview),
@@ -138,13 +160,18 @@ final class WorkbookPreviewService
 
             if ($key === 'appointments') {
                 foreach ($sheet->rows as $row) {
-                    $preview = $this->appointmentRow(
+                    [$preview, $record] = $this->appointmentRow(
                         $sheet,
                         $row,
                         $appointmentLinks[$row->rowNumber] ?? null,
                     );
 
                     $rows[] = $preview;
+
+                    if ($record !== null) {
+                        $records[] = $record;
+                    }
+
                     $unsupportedFields[$sheet->name] = $this->mergeFields(
                         $unsupportedFields[$sheet->name] ?? [],
                         $this->unsupportedFieldsFrom($preview),
@@ -153,7 +180,7 @@ final class WorkbookPreviewService
             }
         }
 
-        return new ImportPreview(
+        $preview = new ImportPreview(
             token: $session->token,
             expiresAt: $session->expiresAt->toIso8601String(),
             containsMacros: $workbook->containsMacros,
@@ -169,6 +196,8 @@ final class WorkbookPreviewService
             ),
             notices: $this->notices($workbook->containsMacros),
         );
+
+        return new ImportEvaluation($preview, $records, $session->importId);
     }
 
     /**
@@ -201,39 +230,42 @@ final class WorkbookPreviewService
 
     /**
      * @param  array<string, mixed>  $input
-     * @return array{field: string, code: string, reason: string}|null
+     * @return array{0: array<int, array<string, mixed>>, 1: array{field: string, code: string, reason: string}|null}
      */
-    private function consentError(array $input): ?array
+    private function consentContext(array $input): array
     {
         if (($input['paper_consents_confirmed'] ?? false) !== true) {
-            return [
+            return [[], [
                 'field' => 'consents',
                 'code' => 'PAPER_CONSENT_NOT_CONFIRMED',
                 'reason' => 'Staff confirmation of the paper consents is required',
-            ];
+            ]];
         }
 
         $provided = $input['consents'] ?? [];
 
         if (! is_array($provided) || $provided === []) {
-            return [
+            return [[], [
                 'field' => 'consents',
                 'code' => 'CONSENTS_REQUIRED',
                 'reason' => 'All required paper consents must be supplied',
-            ];
+            ]];
         }
 
         try {
-            $this->consentValidator->resolve($provided);
+            $resolved = $this->consentValidator->resolve($provided);
+
+            return [array_map(fn (array $consent): array => [
+                ...$consent,
+                'accepted_at' => $consent['accepted_at']->toIso8601String(),
+            ], $resolved), null];
         } catch (ChildRegistrationException $exception) {
-            return [
+            return [[], [
                 'field' => 'consents',
                 'code' => $exception->errorCode,
                 'reason' => $exception->getMessage(),
-            ];
+            ]];
         }
-
-        return null;
     }
 
     /**
@@ -282,17 +314,20 @@ final class WorkbookPreviewService
 
     /**
      * @param  array{field: string, code: string, reason: string}|null  $parentError
+     * @param  array<int, array<string, mixed>>  $resolvedConsents
      * @param  array{field: string, code: string, reason: string}|null  $consentError
      * @param  array<string, string>  $knowledgeSources
+     * @return array{0: ImportPreviewRow, 1: ImportRecord|null}
      */
     private function registrationRow(
         ParsedSheet $sheet,
         ParsedRow $row,
         ?ParentProfile $parent,
         ?array $parentError,
+        array $resolvedConsents,
         ?array $consentError,
         array $knowledgeSources,
-    ): ImportPreviewRow {
+    ): array {
         $values = $row->values;
         $errors = [];
 
@@ -361,7 +396,9 @@ final class WorkbookPreviewService
             );
         }
 
-        if ($this->age($values['age'] ?? null) === null) {
+        $age = $this->age($values['age'] ?? null);
+
+        if ($age === null) {
             $errors[] = $this->error(
                 $sheet->name,
                 $row->rowNumber,
@@ -371,7 +408,9 @@ final class WorkbookPreviewService
             );
         }
 
-        if ($this->text($values['nationality'] ?? null, 60) === null) {
+        $nationality = $this->text($values['nationality'] ?? null, 60);
+
+        if ($nationality === null) {
             $errors[] = $this->error(
                 $sheet->name,
                 $row->rowNumber,
@@ -381,7 +420,9 @@ final class WorkbookPreviewService
             );
         }
 
-        if ($this->text($values['neighborhood'] ?? null, 120) === null) {
+        $neighborhood = $this->text($values['neighborhood'] ?? null, 120);
+
+        if ($neighborhood === null) {
             $errors[] = $this->error(
                 $sheet->name,
                 $row->rowNumber,
@@ -391,7 +432,9 @@ final class WorkbookPreviewService
             );
         }
 
-        if ($this->text($values['initial_problem'] ?? null, 10000) === null) {
+        $initialProblem = $this->text($values['initial_problem'] ?? null, 10000);
+
+        if ($initialProblem === null) {
             $errors[] = $this->error(
                 $sheet->name,
                 $row->rowNumber,
@@ -402,6 +445,7 @@ final class WorkbookPreviewService
         }
 
         $knowledgeSource = $values['knowledge_source'] ?? null;
+        $knowledgeSourceId = null;
 
         if ($knowledgeSource !== null && $knowledgeSource !== '') {
             $name = is_string($knowledgeSource) ? trim($knowledgeSource) : null;
@@ -414,19 +458,28 @@ final class WorkbookPreviewService
                     'KNOWLEDGE_SOURCE_NOT_FOUND',
                     'No active knowledge source matches this value',
                 );
+            } else {
+                $knowledgeSourceId = $knowledgeSources[$name];
             }
         }
 
         $identityVerified = $values['identity_verified'] ?? null;
+        $identityVerifiedValue = false;
 
-        if ($identityVerified !== null && $identityVerified !== '' && $this->boolean($identityVerified) === null) {
-            $errors[] = $this->error(
-                $sheet->name,
-                $row->rowNumber,
-                'identity_verified',
-                'UNSUPPORTED_VALUE',
-                'Unsupported value',
-            );
+        if ($identityVerified !== null && $identityVerified !== '') {
+            $resolvedIdentity = $this->boolean($identityVerified);
+
+            if ($resolvedIdentity === null) {
+                $errors[] = $this->error(
+                    $sheet->name,
+                    $row->rowNumber,
+                    'identity_verified',
+                    'UNSUPPORTED_VALUE',
+                    'Unsupported value',
+                );
+            } else {
+                $identityVerifiedValue = $resolvedIdentity;
+            }
         }
 
         if ($parentError !== null) {
@@ -449,7 +502,7 @@ final class WorkbookPreviewService
             );
         }
 
-        return new ImportPreviewRow(
+        $preview = new ImportPreviewRow(
             sheetKey: $sheet->key,
             sheetName: $sheet->name,
             rowNumber: $row->rowNumber,
@@ -458,16 +511,40 @@ final class WorkbookPreviewService
             fields: array_keys($values),
             errors: $errors,
         );
+
+        $record = $errors === [] && $parent !== null && $childName !== null && $parentName !== null
+            && $age !== null && $nationality !== null && $neighborhood !== null && $initialProblem !== null
+            ? new ImportRecord(
+                kind: 'registration',
+                sheet: $sheet->name,
+                rowNumber: $row->rowNumber,
+                payload: [
+                    'parent_id' => $parent->id,
+                    'child_name' => $childName,
+                    'parent_name' => $parentName,
+                    'age' => $age,
+                    'nationality' => $nationality,
+                    'neighborhood' => $neighborhood,
+                    'initial_problem' => $initialProblem,
+                    'knowledge_source_id' => $knowledgeSourceId,
+                    'identity_verified' => $identityVerifiedValue,
+                    'consents' => $resolvedConsents,
+                ],
+            )
+            : null;
+
+        return [$preview, $record];
     }
 
     /**
      * @param  array{child: Child|null, branch: Branch|null, specialist: Specialist|null, has_child_id: bool, has_branch_id: bool, has_specialist_id: bool}|null  $link
+     * @return array{0: ImportPreviewRow, 1: ImportRecord|null}
      */
     private function appointmentRow(
         ParsedSheet $sheet,
         ParsedRow $row,
         ?array $link,
-    ): ImportPreviewRow {
+    ): array {
         $values = $row->values;
         $errors = [];
 
@@ -608,7 +685,7 @@ final class WorkbookPreviewService
             }
         }
 
-        return new ImportPreviewRow(
+        $preview = new ImportPreviewRow(
             sheetKey: $sheet->key,
             sheetName: $sheet->name,
             rowNumber: $row->rowNumber,
@@ -616,6 +693,39 @@ final class WorkbookPreviewService
             eligible: $errors === [],
             fields: array_keys($values),
             errors: $errors,
+        );
+
+        $record = $errors === [] && $link !== null && $dateParts !== null
+            && $link['child'] !== null && $link['branch'] !== null
+            ? new ImportRecord(
+                kind: 'appointment',
+                sheet: $sheet->name,
+                rowNumber: $row->rowNumber,
+                payload: [
+                    'child_id' => $link['child']->id,
+                    'branch_id' => $link['branch']->id,
+                    'specialist_id' => $link['specialist']?->id,
+                    'appointment_date' => $this->formatDateTime($dateParts),
+                ],
+            )
+            : null;
+
+        return [$preview, $record];
+    }
+
+    /**
+     * @param  array{0: int, 1: int, 2: int, 3: int, 4: int, 5: int}  $parts
+     */
+    private function formatDateTime(array $parts): string
+    {
+        return sprintf(
+            '%04d-%02d-%02d %02d:%02d:%02d',
+            $parts[0],
+            $parts[1],
+            $parts[2],
+            $parts[3],
+            $parts[4],
+            $parts[5],
         );
     }
 
