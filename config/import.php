@@ -9,6 +9,9 @@
  * workbook is inspected; do not hard-code coordinates in parser code.
  */
 return [
+    'storage_disk' => 'imports',
+    'preview_ttl_minutes' => (int) env('IMPORT_PREVIEW_TTL_MINUTES', 60),
+
     'max_file_size' => (int) env('IMPORT_MAX_FILE_SIZE', 10 * 1024 * 1024),
     'max_rows' => (int) env('IMPORT_MAX_ROWS', 20000),
     'max_columns' => (int) env('IMPORT_MAX_COLUMNS', 200),

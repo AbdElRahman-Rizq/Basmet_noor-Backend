@@ -2,6 +2,8 @@
 
 namespace App\Exceptions;
 
+use App\Import\Excel\WorkbookParseException;
+use App\Import\ImportException;
 use App\Support\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -30,6 +32,20 @@ final class ApiExceptionRenderer
                 $e->errorCode,
                 $e->getMessage(),
                 422,
+                $e->details,
+            ),
+
+            $e instanceof WorkbookParseException => ApiResponse::error(
+                $e->errorCode,
+                $e->getMessage(),
+                422,
+                $e->details,
+            ),
+
+            $e instanceof ImportException => ApiResponse::error(
+                $e->errorCode,
+                $e->getMessage(),
+                $e->status,
                 $e->details,
             ),
 

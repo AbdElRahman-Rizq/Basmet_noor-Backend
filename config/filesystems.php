@@ -55,6 +55,22 @@ return [
             'report' => false,
         ],
 
+        /*
+         * Temporary workbook imports (Gate D).
+         *
+         * - Private local root outside `public/`; no storage:link target.
+         * - `serve => false`: no signed download route is registered.
+         * - Directories are deleted on success, cancel, failure, or expiry.
+         */
+        'imports' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/imports'),
+            'serve' => false,
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

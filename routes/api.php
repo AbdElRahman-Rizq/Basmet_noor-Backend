@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ListBranchesController;
 use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
+use App\Http\Controllers\Api\V1\PreviewWorkbookImportController;
 use App\Http\Controllers\Api\V1\ReactivateUserController;
 use App\Http\Controllers\Api\V1\RegisterChildController;
 use App\Http\Controllers\Api\V1\ShowBranchController;
@@ -101,4 +102,9 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
     // never derived from a phone number and the child name is request-only.
     Route::middleware('can:create,'.Child::class)
         ->post('/children', RegisterChildController::class);
+
+    // Workbook imports: preview only. The workbook is stored privately and is
+    // never turned into domain data without a separate explicit confirmation.
+    Route::middleware('can:create,'.Child::class)
+        ->post('/imports/preview', PreviewWorkbookImportController::class);
 });
