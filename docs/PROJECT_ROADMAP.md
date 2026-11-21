@@ -177,7 +177,7 @@
 | D2.13 | Parser لـ `.xlsx/.xlsm` | بلا macros، merged cells، formulas cached، أرقام عربية، تشخيص صف/ورقة بلا أسماء | `[x]` منفّذ |
 | D2.14 | Preview + Validation | لا إنشاء تلقائي؛ تقرير أهلية وأخطاء محايدة | `[x]` منفّذ |
 | D2.15 | Import execution بتأكيد صريح | إعادة استخدام تسجيل الطفل؛ idempotency؛ ملف خاص يُحذف | `[x]` منفّذ |
-| D2.16 | اختبارات أمن وموثوقية | صلاحيات، ملفات، تكرار، rollback، تنظيف، عزل | `[ ]` |
+| D2.16 | اختبارات أمن وموثوقية | صلاحيات، ملفات، تكرار، rollback، تنظيف، عزل | `[x]` منفّذ |
 | D2.17 | توثيق وتسليم | Roadmap/Pending/API/Import/Privacy traceability | `[ ]` |
 
 ---
