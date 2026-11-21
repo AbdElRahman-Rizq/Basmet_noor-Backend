@@ -28,12 +28,32 @@ with the phase that will complete them.
 
 | Check | Implementation / test |
 |---|---|
-| Inactive accounts cannot use an existing token | `EnsureUserIsActive` on every `auth:api` group · `AccountStatusTest::rejects inactive accounts on every protected api route` · `ManageUserPermissionsTest::returns 401 for unauthenticated and inactive actors`. |
+| Inactive accounts cannot use an existing token | `EnsureUserIsActive` on every `auth:api` group · `AccountStatusTest::rejects inactive accounts on every protected api route` · `ManageUserPermissionsTest::returns 401 for unauthenticated and inactive actors` · `WorkbookImportSecurityTest::rejects unauthorized import attempts and inactive accounts`. |
 | Soft-deleted accounts cannot use an existing token | Sanctum resolves the `tokenable` through the SoftDeletes global scope · `SecurityInvariantsTest::rejects a token whose user was soft deleted`. |
 | Soft-deleted accounts are not valid targets | Implicit route binding excludes trashed models (404) · `SecurityInvariantsTest::does not expose a soft deleted co admin as a permission target`. |
 | Tokens are revoked on deactivation and never restored | `ChangeUserStatusAction` deletes every token inside the transaction · `AccountStatusTest::revokes every existing token when deactivating` / `does not restore tokens after reactivation`. |
 | Audit rows are append-only | PostgreSQL `audit_logs_immutable` trigger · `AuditLoggerTest::keeps audit records append-only at the database level` · `TriggersTest::makes audit_logs append-only` · `SchemaScenariosTest::scenario 5`. |
-| Audit never stores secrets | `AuditLogger` redaction list and recursive redaction · `AuditLoggerTest::never persists sensitive values…` · controller audit tests assert no password hash/plaintext. |
+| Audit never stores secrets | `AuditLogger` redaction list and recursive redaction · `AuditLoggerTest::never persists sensitive values…` · controller audit tests assert no password hash/plaintext · `WorkbookImportSecurityTest::never leaks child or parent names…`. |
+
+---
+
+## Gate D — Child Registration & Workbook Import Security Invariants
+
+| Invariant | Implementation | Coverage | Status |
+|---|---|---|---|
+| **I-PRIV-1** No child/parent name persistence anywhere | `Child` model and migrations have no name columns. Names are request-only and transient. No raw row/payload or import staging tables exist. | `ChildNamePrivacyTest::never stores submitted child or parent name…` · `ChildNamePrivacyTest::has no name column, raw-row column, or import staging table` · `WorkbookImportSecurityTest::never leaks child or parent names…` | Covered |
+| **I-PRIV-2** Safe initials & no fallback | `EnglishNameNormalizer` strips non-A-Z and extracts two letters; `ChildCodeGenerator` derives prefix. Invalid names rejected without guessing or fallback. | `EnglishNameNormalizerTest` · `ChildCodeGeneratorTest` · `RegisterChildTest` | Covered |
+| **I-CONSENT-1** Mandatory center-approved consents | All 3 active required consent types validated; `consent_version` and `consent_text_snapshot` mandatory; `accepted_by = NULL` (paper D-050), `recorded_by = actor`. | `RegisterChildTest::requires all required consent types` · `RegisterChildTest::requires consent_version and snapshot` · `WorkbookPreviewTest::reports every row as ineligible when explicit linkage is missing` | Covered |
+| **I-IMPORT-1** Preview-first validation | File upload only generates private preview session; no auto-creation; error messages use neutral row/field coordinates with no PII. | `PreviewWorkbookImportController` · `WorkbookPreviewTest::it previews…` · `WorkbookPreviewTest::it marks unsupported and undecided fields ineligible neutrally` | Covered |
+| **I-IMPORT-2** Confirmation lock & replay prevention | `beginExecution` acquires exclusive flock on session manifest; status moves to `executing` then deleted; replay/concurrent calls return 409. | `WorkbookImportTest::it cannot execute the same confirmed import twice` · `ImportSessionStore::beginExecution` | Covered |
+| **I-IMPORT-3** Transactional batch execution | All child registrations and assessment appointments execute inside one database transaction; failure rolls back everything. | `WorkbookImportExecutor::execute` · `WorkbookImportTest::it rolls back every registration and appointment…` · `WorkbookImportSecurityTest::enforces atomic rollback…` | Covered |
+| **I-IMPORT-4** Private storage & guaranteed cleanup | Storage disk `imports` is local/private with no public URLs; directory cleaned up on success, parse failure, or expiration pruning. | `PrivateReportsStorageTest` · `WorkbookPreviewTest::it deletes the temporary workbook when parsing fails` · `WorkbookImportSecurityTest::rejects invalid file uploads…` | Covered |
+| **I-IMPORT-5** Import session user isolation | Session manifest stores `user_id`; only the owner can access or confirm; other users receive 404 `IMPORT_SESSION_NOT_FOUND`. | `WorkbookImportTest::it does not let another user confirm or steal a preview session` · `ImportSessionStore::beginExecution` | Covered |
+| **I-IMPORT-6** Inactive account rejection | `EnsureUserIsActive` middleware blocks deactivated accounts on preview and confirm endpoints (401). | `WorkbookImportSecurityTest::it rejects unauthorized import attempts and inactive accounts` | Covered |
+| **I-IMPORT-7** No treatment appointment imports | Only assessment appointments are imported; treatment appointments or unapproved statuses are strictly rejected/excluded. | `WorkbookPreviewTest` · `WorkbookImportTest` · `EXCEL_IMPORT_MAPPING §3.2` | Covered |
+| **I-IMPORT-8** Safe parsing without macro execution | Custom XML/OOXML parser rejects macro-enabled archives without execution; reads formula results from cached values only. | `WorkbookParserTest::it parses formulas without executing macros` · `WorkbookImportSecurityTest::handles merged cells and cached formula values…` | Covered |
+| **I-IMPORT-9** Child code sequence uniqueness | Codes generated via PostgreSQL global sequence; Excel `BN-xxx` codes rejected as input. | `WorkbookImportSecurityTest::guarantees sequence uniqueness across multiple child registrations` | Covered |
+
 
 ## Gaps found and action taken
 

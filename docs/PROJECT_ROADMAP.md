@@ -178,7 +178,7 @@
 | D2.14 | Preview + Validation | لا إنشاء تلقائي؛ تقرير أهلية وأخطاء محايدة | `[x]` منفّذ |
 | D2.15 | Import execution بتأكيد صريح | إعادة استخدام تسجيل الطفل؛ idempotency؛ ملف خاص يُحذف | `[x]` منفّذ |
 | D2.16 | اختبارات أمن وموثوقية | صلاحيات، ملفات، تكرار، rollback، تنظيف، عزل | `[x]` منفّذ |
-| D2.17 | توثيق وتسليم | Roadmap/Pending/API/Import/Privacy traceability | `[ ]` |
+| D2.17 | توثيق وتسليم | Roadmap/Pending/API/Import/Privacy traceability | `[x]` منفّذ |
 
 ---
 
