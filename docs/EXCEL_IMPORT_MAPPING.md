@@ -1,36 +1,40 @@
 # Excel Workbook → Domain Mapping (Gate D, D2.12)
 
-Status: **design complete, workbook inspection still required**
-Last updated: D2.12 (Gate D batch)
+Status: **workbook received, inspected, and mapped; import execution remains blocked by client decisions**
+Last updated: 2026-11-23 (real-workbook inspection)
 
 ---
 
 ## 1. Source workbook status
 
-The client workbook (`.xlsx`/`.xlsm`) is **not present in this repository or workspace**.
-No spreadsheet files exist under the project tree, and neither handoff document embeds
-the workbook. The three sheet names below are the only confirmed structural facts:
+The client workbook is now available locally at:
 
-| Sheet | Confirmed purpose | Record shape |
-|---|---|---|
-| `التسجيل_المبدأي` | Preliminary registration form | Single record |
-| `حجز_ومتابعة_المواعيد` | Appointment and case follow-up table | Multiple records (rows) |
-| `إيصال_الموعد` | Appointment receipt / print template | Printable receipt — **never domain data** |
+`XLSM_Sheets/استمارة تسجيل الموعد - v0.0.1.xlsm`
 
-Still requiring inspection before fixed coordinates can be committed:
+It is **not committed to Git**: it is a `.xlsm` file containing client data and is
+excluded by `.gitignore` (`/XLSM_Sheets/`). The original file must not be modified.
 
-- exact header labels and their spelling;
-- header row index and data start row per sheet;
-- merged-cell ranges (especially in `التسجيل_المبدأي` and `إيصال_الموعد`);
-- dropdown / data-validation values;
-- formula cells and their cached results;
-- Arabic vs English digits in each column;
-- date/time serial formats and display formats;
-- which columns are formatted but empty;
-- whether rows contain multiple children or multiple families.
+Inspection result (read-only, no macros executed):
 
-The parser and importer are therefore **header/config-driven**, not coordinate-hard-coded.
-The configuration seam is documented in §5.
+| Sheet | Actual worksheet name | Record shape | Header / data position |
+|---|---|---|---|
+| Registration | `التسجيل_المبدأي` | Single vertical label/value form | 17 mapped labels; first data row is row 8 |
+| Appointments | `حجز_ومتابعة_المواعيد` | Table, multiple rows | Header row 7; 19 mapped columns; **0 data rows in the delivered template** |
+| Receipt | `إيصال_الموعد` | Printable receipt | Detected and excluded; never domain data |
+
+Additional structural facts:
+
+- The file contains VBA/macros (`containsMacros = true`). They are detected, never executed.
+- Registration sheet: 2 formula cells. `F4` has **no cached value**; it is a helper/header
+  cell, not the registration row. The child-code formula on the data row has a cached value.
+- Appointments sheet: 6 formula cells, all with cached values.
+- The delivered workbook is a **blank template**: registration row 8 contains only the
+  child-code formula; all personal fields are empty. The appointments sheet has no data rows.
+- Consequently, structure/compatibility is verified against the real workbook, while
+  end-to-end creation is verified with synthetic fixtures in the test suite.
+
+The parser and importer remain **header/config-driven**; no fixed cell coordinate is
+hard-coded in application code. The configuration seam is documented in §5.
 
 ---
 
@@ -45,52 +49,70 @@ The configuration seam is documented in §5.
 | **E — Requires client approval** | Mapping exists or could exist, but the value policy/legal wording/branch rules are not approved. |
 
 A field can carry more than one category (for example, an appointment date is `B`, but its
-branch/status policy is `E`).
+branch/status/timezone policy is `E`).
 
 ---
 
 ## 3. Field-by-field mapping
 
+Labels below are shown as the parser reports them. Header/label matching normalizes
+punctuation, zero-width characters, and whitespace, so `x / y`, `x y`, and `x: y` are
+treated as the same label. Values are never echoed in diagnostics.
+
 ### 3.1 `التسجيل_المبدأي` — preliminary registration (single record)
 
-| Workbook field | Target table.column | Model / relationship | Existing workflow | Cat. | Import status | Notes |
-|---|---|---|---|---|---|---|
-| Child name | **none** (request-only) | `Child` has no name column | `RegisterChildAction` → `ChildCodeGenerator` | B | Transient only | Used only to derive the four-letter prefix. Never stored, audited, logged, previewed, or returned (DATABASE_DESIGN §9.4). |
-| Child code (e.g. `BN-001`) | `children.child_code` is system-generated | `Child` | `ChildCodeGenerator` | E | **Excluded as input** | Excel codes are never trusted or reused. The system allocates `AAAA + nextval(child_code_sequence)`. |
-| Identity / document number | **none** | — | `children.identity_verified` (boolean only) | D/E | Excluded | No document number column exists by design. Only staff confirmation `identity_verified` is supported, and only as a boolean. |
-| Age | `children.age` | `Child` | `RegisterChildAction` | B | Supported | Integer 0–120. Derived from age or date of birth if the workbook supplies DOB. |
-| Date of birth (if present) | `children.age` + `children.age_recorded_at` | `Child` | `RegisterChildAction` | B/E | Requires decision | Schema stores age at a recorded date, not DOB (D-046). Conversion rule must be confirmed. |
-| Age recorded at | `children.age_recorded_at` | `Child` | `RegisterChildAction` | B | Supported | Defaults to the import date when absent. |
-| Nationality | `children.nationality` | `Child` | `RegisterChildAction` | A/B | Supported | Trim/normalize whitespace and digits; no invented nationality catalogue. |
-| City / district / neighborhood | `children.neighborhood` | `Child` | `RegisterChildAction` | B/E | Partially supported | Only one free-text `neighborhood` column exists. Whether the workbook column means city or district requires confirmation; do not concatenate silently. |
-| Initial problem / intake notes | `children.initial_problem` | `Child` | `RegisterChildAction` | B | Supported | Required text. If the workbook splits notes across columns, concatenation policy requires approval. |
-| Knowledge source / registration path | `children.knowledge_source_id` | `Child::knowledgeSource()` | Lookup by `knowledge_sources.name` | B/E | Partially supported | Import only when the workbook value matches an **active** lookup. No lookup auto-creation. Unmatched values are reported. |
-| Identity verified | `children.identity_verified` | `Child` | `RegisterChildAction` | A/E | Requires decision | Boolean only. The workbook must not imply verification that staff did not perform. |
-| Father / guardian phone | `users.mobile` via `parents.user_id` | `ParentProfile::user()` | — | C/E | **Blocked for auto-import** | Phone is not an identity key (D-044). No parent account may be created from a phone. Requires explicit staff-selected `parent_id`. |
-| Mother phone | **none** | — | — | D | Excluded | No column and no approved second-contact model. |
-| Parent name | **none** (request-only) | — | `ChildCodeGenerator` | E | Transient only | Needed for the parent initials. P-04 still governs whether a parent name may ever be stored (`users.name`). |
-| Branch preference | no child column; `cases.branch_id` / `appointments.branch_id` | `CaseFile`, `Appointment` | Case/appointment creation | E | Requires decision | A child has no branch column. Branch must be resolved per case/appointment, not per child. |
-| Consent fields | `child_consents` | `Child::consents()` | `RegisterChildAction` | E | **Requires approved input** | Paper consents are mandatory for registration. The workbook must not invent consent versions/texts. Staff must supply the approved version + text snapshot and confirm paper consent. If absent, the row is ineligible. |
-| Registered-by / staff name | `audit_logs.user_id` | `AuditLog` | `AuditLogger` | C/E | Requires mapping | The actor is the authenticated staff user. No user is auto-created from a name in the workbook. |
+| Actual label | Domain key | Target | Cat. | Import status | Notes |
+|---|---|---|---|---|---|
+| `اسم الطفل ثلاثي` | `child_name` | **none** (request-only) | B | Supported (transient) | Used only to derive the child-code prefix. Never stored, audited, logged, previewed, or returned. Must yield two A–Z letters; otherwise the row is ineligible (P-03). |
+| `كود الطفل يدوي أو آلي` | `child_code` | `children.child_code` is system-generated | E | **Excluded as input** | Excel codes are never trusted or reused. The system allocates `AAAA + nextval(child_code_sequence)`. |
+| `رقم الهوية الإقامة الجواز` | `identity_number` | **none** | D/E | Excluded | No document-number column exists by design. Only the staff `identity_verified` boolean is supported. |
+| `عمر الطفل` | `age` | `children.age` | B | Supported | Integer 0–120; `age_recorded_at` defaults to the import date. |
+| `الجنسية` | `nationality` | `children.nationality` | A/B | Supported | Trimmed/normalized; no nationality catalogue is invented. |
+| `نوع الاستفسار الخدمة` | `inquiry_type` | **none** | D/E | Unsupported | No approved column. A non-empty value makes the row ineligible until a decision is made. |
+| `جوال الأب ولي الأمر` | `phone` | `users.mobile` via parent | C/E | **Blocked for auto-import** | Phone is not an identity key (D-044). Staff must select an existing `parent_id`. |
+| `رقم جوال الأم` | `mother_phone` | **none** | D | Excluded | No second-contact model is approved. |
+| `المدينة الحي السكني` | `neighborhood` | `children.neighborhood` | B | Supported | Single free-text column. City vs district distinction is not stored separately. |
+| `مسجل الداتا الاستقبال` | `data_registrar` | `audit_logs.user_id` | C/E | Excluded | The actor is the authenticated staff user; no user is created or inferred from a name. |
+| `تفاصيل المشكلة وملاحظات الاستقبال` | `initial_problem` | `children.initial_problem` | B | Supported | Required text. |
+| `طبيعة ومسار التسجيل` | `registration_path` | **none** | D/E | Unsupported | No approved column; non-empty values block the row. |
+| `نوع التقييم أو الجلسات` | `proposed_assessment_type` | `appointments` (assessment only) | D/E | Unsupported on registration | Cannot distinguish assessment from treatment sessions without an approved mapping. Non-empty values block the row. |
+| `القسم التخصص المطلوب` | `department` | **none** | D | Unsupported | No department/specialty column exists. |
+| `اليوم المحجوز` | `appointment_day` | `appointments` | D/E | Unsupported on registration | Appointment data must come from the appointments sheet. |
+| `تاريخ الموعد` | `appointment_date` | `appointments.appointment_date` | B/E | Unsupported on registration | The appointments sheet is the single appointment source. |
+| `ساعة الموعد` | `appointment_time` | `appointments.appointment_date` time | B/E | Unsupported on registration | Same as above. |
+| *(no label in the delivered workbook)* | `parent_name` | **none** (request-only) | E | **Blocked** | Code generation requires a transient `parent_name`. The delivered form has no parent-name field, and the import request deliberately prohibits client-supplied names. See §8. |
+| Consent fields | — | `child_consents` | E | **Requires approved input** | Paper consents are mandatory. Staff must supply the approved `consent_version` + `consent_text_snapshot`, confirm the paper consents, and select the required consent types. No legal text is invented. |
 
-### 3.2 `حجز_ومتابعة_المواعيد` — appointment / follow-up table (multiple rows)
+### 3.2 `حجز_ومتابعة_المواعيد` — appointment / follow-up table
 
-| Workbook field | Target table.column | Model / relationship | Existing workflow | Cat. | Import status | Notes |
-|---|---|---|---|---|---|---|
-| Child reference (name/code) | existing `children.id` | `Appointment::child()` | Child lookup | C/E | Requires matching | Names cannot be used to search persisted data (not stored). A prior import/mapping or explicit child ID is required. |
-| Guardian phone | see §3.1 | — | — | C/E | Blocked | No phone-based matching. |
-| Appointment date | `appointments.appointment_date` | `Appointment` | Assessment appointment creation | B/E | Partially supported | Convert Excel serial/date safely; combine with time. Timezone policy needs approval. |
-| Appointment time | `appointments.appointment_date` (time component) | `Appointment` | Assessment appointment creation | B/E | Partially supported | Same column as date. No separate time column. |
-| Branch | `appointments.branch_id` | `Appointment::branch()` | Assessment appointment creation | C/E | Requires mapping | Branch is NOT NULL. Workbook branch labels must map to an existing branch; no auto-creation. |
-| Department / specialty | **none** (D-16 removed `specialty`; `specialists` has no specialty) | — | — | D | Excluded | Cannot be stored as a specialist or department filter. |
-| Specialist | `appointments.specialist_id` (nullable) | `Appointment::specialist()` | — | C/E | Requires mapping | Only if a real existing specialist is explicitly matched. No inference from department. |
-| Assessment vs treatment session | `appointments` supports **assessment appointments only** | — | Assessment appointment creation | D | **Excluded** | Treatment sessions are represented by `reports`, not appointments. Never create treatment appointments from this sheet. |
-| Case / follow-up status | `appointments.status` (nullable, 20 chars) / `cases.status` (nullable, 30 chars) | `Appointment`, `CaseFile` | — | E | Requires decision | No approved status vocabulary exists. Do not guess values. |
-| Priority | **none** | — | — | D/E | Excluded | No priority column on child, case, or appointment. |
-| Workflow status | **none** on `children` | — | — | E | Excluded | The current schema has no child workflow status. `cases.status`/`appointments.status` values are undecided. |
-| Follow-up notes | `reports`? `initial_assessments.notes`? `children.initial_problem`? | — | — | D/E | Excluded | There is no generic case-note table. Mapping a follow-up note into a clinical table requires approval. |
-| Session/report PDF | `reports.file_path` etc. | `Report` | Report upload pipeline | D/E | Excluded | PDF existence does not equal a valid report (requires case, specialist, session date, checksum, PDF validation). Must use the report workflow, not the workbook importer. |
-| Registered-by / scheduler | `appointments.scheduled_by_user_id` | `Appointment::scheduledBy()` | — | C/E | Requires mapping | Must be an existing active user; no creation from a workbook name. |
+Actual header row: **7**. Actual mapped columns: **19**. Data rows in delivered template: **0**.
+
+| Actual label | Domain key | Target | Cat. | Import status | Notes |
+|---|---|---|---|---|---|
+| `م` | `row_index` | — | D | Ignored | Sheet row number is the diagnostic reference. |
+| `كود الطفل` | `child_reference` | existing `children.id` | C/E | Requires explicit linkage | Workbook codes are not trusted or matched automatically. |
+| `اسم الطفل ثلاثي` | `child_name` | — | D | Ignored | Names are not stored and cannot be used to match persisted children. |
+| `رقم الهوية الإقامة الجواز` | `identity_number` | — | D | Unsupported | No document-number column. |
+| `عمر الطفل` | `age` | — | D | Unsupported | The linked child already has an age; the importer does not update it. |
+| `الجنسية` | `nationality` | — | D | Unsupported | Same as above. |
+| `جوال الأب ولي الأمر` | `phone` | — | C/E | Unsupported | No phone-based matching (D-044). |
+| `رقم جوال الأم` | `mother_phone` | — | D | Unsupported | No second-contact model. |
+| `اليوم المحجوز` | `appointment_day` | — | D | Ignored | The concrete date/time columns are authoritative. |
+| `تاريخ الموعد` | `appointment_date` | `appointments.appointment_date` | B/E | Supported with linkage | Excel serial/date is converted safely and combined with the time. Timezone policy remains open. |
+| `ساعة الموعد` | `appointment_time` | `appointments.appointment_date` time | B/E | Supported with linkage | Same column as date; no separate time column. |
+| `حالة ومسار الموعد` | `status` | `appointments.status` | E | Unsupported | No approved status vocabulary. Non-empty values block the row. |
+| `تصنيف وأهمية الحالة بالألوان` | `priority` | **none** | D/E | Unsupported | No priority column. |
+| `تقرير التقييم المرفق pdf` | `report_file` | `reports` | D/E | Excluded | PDF presence does not equal a valid report; use the report PDF workflow. |
+| `مسجل الداتا` | `data_registrar` | `audit_logs.user_id` | C/E | Unsupported | The actor is the authenticated user. |
+| `نوع التقييم الجلسات` | `appointment_type` | assessment appointments only | D | **Excluded** | Treatment sessions are not appointments. No type mapping is approved. |
+| `القسم والتخصص الإكلينيكي` | `department` | **none** | D | Unsupported | No department/specialty column. |
+| `تاريخ ووقت التسجيل آلي` | `recorded_at` | — | D | Unsupported | System timestamps are authoritative. |
+| `ملاحظات وتفاصيل الاستقبال` | `notes` | **none** | D/E | Unsupported | No generic case-note table. |
+
+Each appointment row additionally requires explicit staff linkage supplied with the
+preview/confirmation request: an existing `child_id`, an existing `branch_id`, and an
+optional existing `specialist_id`. No child, branch, specialist, or user is created or
+inferred from workbook values.
 
 ### 3.3 `إيصال_الموعد` — receipt
 
@@ -110,21 +132,22 @@ the appointment path in §3.2.
 | Required field | Handling |
 |---|---|
 | **Child name** | Request-only; transient code derivation. Never persisted/audited/logged/previewed/returned. |
-| **Child code** | Ignored as input. Generated by `ChildCodeGenerator` only. Excel `BN-001` is never reused. |
+| **Parent name** | **Missing from the delivered workbook.** Request-only when the direct registration API is used. Import is blocked until an approved source/decision exists (§8). |
+| **Child code** | Ignored as input. Generated by `ChildCodeGenerator` only. Excel `BN-001`-style codes are never reused. |
 | **Identity/document number** | Not stored. Only the `identity_verified` boolean is supported. |
 | **Age** | Imported as integer + `age_recorded_at`; DOB conversion requires approval. |
 | **Nationality** | Direct field, normalized. |
 | **Father/guardian phone** | Never an identity key; requires an existing parent selected by staff. |
 | **Mother phone** | No column; excluded. |
-| **City/district** | Only `children.neighborhood`; exact mapping requires approval. |
-| **Inquiry/service type** | No approved column; excluded unless mapped to `initial_problem` by decision. |
-| **Registration path** | `knowledge_source_id` by exact active lookup name; no auto-creation. |
-| **Assessment/session type** | Assessment appointments only; treatment sessions excluded. |
+| **City/district** | Only `children.neighborhood`; the workbook provides one combined value. |
+| **Inquiry/service type** | No approved column; unsupported and blocks the row when present. |
+| **Registration path** | No approved column; unsupported and blocks the row when present. |
+| **Proposed assessment/session type** | Unsupported on the registration sheet; appointment data comes from the appointments sheet. |
 | **Department/specialty** | No column; excluded. |
-| **Appointment date/time** | `appointments.appointment_date`; branch and timezone policy required. |
+| **Appointment date/time** | `appointments.appointment_date`; branch, linkage, and timezone policy required. |
 | **Priority** | No column; excluded. |
 | **Workflow status** | No approved vocabulary; excluded. |
-| **Intake notes** | `children.initial_problem` when it is the registration complaint; otherwise requires decision. |
+| **Intake notes** | `children.initial_problem`; other note columns are unsupported. |
 | **Registered-by** | Authenticated actor + audit; no auto-created users. |
 | **PDF reports/attachments** | Excluded from the importer; use the report PDF workflow. |
 
@@ -132,22 +155,23 @@ the appointment path in §3.2.
 
 ## 5. Parser configuration seam (used by D2.13+)
 
-Until the real workbook is available, the importer reads a configuration array:
+The importer reads `config/import.php`:
 
 ```php
 'sheets' => [
     'registration' => [
         'name' => 'التسجيل_المبدأي',
         'shape' => 'single',
-        'header_row' => null,       // discover by known labels
-        'field_map' => [ /* normalized header => domain key */ ],
+        'header_row' => null,       // vertical form discovered by known labels
+        'field_map' => [ /* normalized label => domain key */ ],
         'required' => ['age', 'nationality', 'neighborhood', 'initial_problem'],
     ],
     'appointments' => [
         'name' => 'حجز_ومتابعة_المواعيد',
         'shape' => 'table',
-        'header_row' => 1,          // overridden after inspection
+        'header_row' => null,       // discovered; actual workbook header is row 7
         'field_map' => [ /* ... */ ],
+        'required' => ['appointment_date'],
     ],
     'receipt' => [
         'name' => 'إيصال_الموعد',
@@ -157,25 +181,46 @@ Until the real workbook is available, the importer reads a configuration array:
 ],
 ```
 
-The header row is never assumed to be row 1. The parser scans a bounded number of rows,
-matches normalized known labels, and reports `HEADER_NOT_FOUND` without printing cell values.
+Limits are configurable: maximum file size (10 MB default), rows (20,000), columns (200),
+cells (500,000), and header-scan rows (30). The header row is never assumed to be row 1.
+The parser scans a bounded number of rows, matches normalized known labels, supports a
+vertical label/value form, and reports `HEADER_NOT_FOUND` without printing cell values.
 
 ---
 
-## 6. Import eligibility rules (binding for D2.14/D2.15)
+## 6. Workbook compatibility
+
+| Area | Implemented behaviour |
+|---|---|
+| `.xlsx` / `.xlsm` | Extension, MIME type, size, and ZIP/OOXML structure are validated. Only these two extensions are accepted. |
+| OOXML reading | Custom read-only reader uses `PharData` + SimpleXML/DOM. No `PhpSpreadsheet` and no `ext-zip` requirement. |
+| VBA / macros | `.xlsm` is detected via the workbook/package parts. `vbaProject.bin` is never loaded or executed. |
+| Formulas | Formula cells are never evaluated. Only cached `<v>` results are read; missing cached results are listed by cell reference (e.g. registration `F4`). |
+| Merged cells | Merged ranges are expanded so a title row is not mistaken for a header and merged label/value forms remain readable. |
+| Arabic / Persian digits | Arabic-Indic and extended Arabic-Indic digits are normalized to ASCII; zero-width characters are removed and whitespace is collapsed. |
+| Dates / times | Excel serial dates are converted using the workbook's date system (1900/1904) and the cell's date style into `Y-m-d` or `Y-m-d H:i:s`. |
+| Empty / formatted rows | Fully blank and formatted-but-empty rows are skipped; they do not become domain rows. |
+| Header discovery | Table headers may start below row 1; a bounded scan locates the header. Vertical label/value registration forms are also supported. |
+| Unsupported structures | Missing expected sheets, unrecognised headers, oversized files/rows/columns/cells, and unsafe archives fail with neutral diagnostics. Cell values are never echoed. |
+| Not supported | Multiple families/children in one registration row; automatic parent matching; treatment-session import; receipt import; macro execution; formula evaluation. |
+
+---
+
+## 7. Import eligibility rules (binding for D2.14/D2.15)
 
 A row is **eligible** only when all of the following are true:
 
 1. A sheet/row maps to one supported registration or assessment-appointment record.
-2. An **existing** `parents.id` is explicitly supplied for that row (no phone matching,
-   no parent creation).
+2. An **existing** `parents.id` is explicitly supplied (no phone matching, no parent creation).
 3. The three required paper consents are supplied with center-approved
    `consent_version` + `consent_text_snapshot` and a non-future `accepted_at`
    (no invented text; no digital acceptance).
 4. Parsed age/nationality/neighborhood/initial_problem pass existing validation.
-5. For appointments: an existing child, existing branch, valid datetime, assessment-only,
-   and an approved status value (or null if import policy allows null).
-6. No duplicate import submission for the same confirmed import session.
+5. The child/parent names needed for code generation are available transiently and
+   produce the approved two-letter initials.
+6. For appointments: an existing child, existing branch, valid datetime, assessment-only,
+   and no unsupported status/type value.
+7. No duplicate import submission for the same confirmed import session.
 
 Rows failing any condition are reported as **ineligible** with neutral references such as:
 
@@ -199,7 +244,7 @@ A business-level "same child" rule requires a client decision and is **not inven
 
 ---
 
-## 7. Explicit exclusions
+## 8. Explicit exclusions
 
 The importer must not:
 
@@ -214,11 +259,11 @@ The importer must not:
 
 ---
 
-## 8. Open client decisions
+## 9. Open client decisions and blockers
 
-| # | Decision needed | Blocks |
+| # | Decision / blocker | Blocks |
 |---|---|---|
-| 1 | Actual workbook and exact coordinates/labels | Fixed mapping and end-to-end workbook import |
+| 1 | **Parent name is absent from the delivered workbook.** Decide whether staff supply it transiently, or whether the linked parent account's stored name may be used for code generation (P-04). | Every registration row |
 | 2 | Parent linkage per row (which existing parent) | Every registration row |
 | 3 | Approved consent version + text snapshot + confirmation that paper consents exist | Every registration row |
 | 4 | Branch label → existing branch mapping | Appointment rows |
@@ -228,3 +273,4 @@ The importer must not:
 | 8 | Child-level duplicate identity rule (if any) | Business duplicate prevention |
 | 9 | Whether inquiry/service type maps to `initial_problem` or is dropped | Service-type field |
 | 10 | Permission to import historical records at all, given paper-consent evidence | Full execution |
+| 11 | Whether the delivered template's registration date/time fields should ever be used instead of the appointments sheet | Appointment source policy |
