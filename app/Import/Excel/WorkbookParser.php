@@ -163,7 +163,18 @@ final class WorkbookParser
         ksort($grid);
 
         $fieldMap = $this->normalizedFieldMap($sheetConfig['field_map'] ?? []);
-        $header = $this->detectHeader($grid, $fieldMap, $sheetConfig);
+        $header = null;
+
+        if (($sheetConfig['shape'] ?? 'table') === 'single') {
+            $vertical = $this->detectVerticalForm($grid, $fieldMap);
+            if ($vertical !== null && $vertical['labelRowCount'] > 1) {
+                $header = $vertical;
+            }
+        }
+
+        if ($header === null) {
+            $header = $this->detectHeader($grid, $fieldMap, $sheetConfig);
+        }
 
         if ($header === null && ($sheetConfig['shape'] ?? 'table') === 'single') {
             $header = $this->detectVerticalForm($grid, $fieldMap);
@@ -303,12 +314,13 @@ final class WorkbookParser
      *
      * @param  array<int, array<int, mixed>>  $grid
      * @param  array<string, string>  $fieldMap
-     * @return array{row: int, rowNumber: int, values: array<string, mixed>, columns: array<int, string>, labels: array<string, string>, unmapped: array<int, string>}|null
+     * @return array{row: int, rowNumber: int, values: array<string, mixed>, columns: array<int, string>, labels: array<string, string>, unmapped: array<int, string>, labelRowCount: int}|null
      */
     private function detectVerticalForm(array $grid, array $fieldMap): ?array
     {
         $values = [];
         $labels = [];
+        $labelRows = [];
         $firstRow = null;
 
         foreach ($grid as $rowNumber => $row) {
@@ -326,18 +338,14 @@ final class WorkbookParser
 
                 $resolved = $this->adjacentValue($grid, (int) $rowNumber, (int) $column, $fieldMap);
 
-                if ($resolved === null) {
-                    continue;
-                }
-
-                [$valueColumn, $resolvedValue] = $resolved;
-                $values[$field] = $resolvedValue;
+                $values[$field] = $resolved !== null ? $resolved[1] : null;
                 $labels[$label] = $field;
+                $labelRows[(int) $rowNumber] = true;
                 $firstRow ??= (int) $rowNumber;
             }
         }
 
-        if ($values === []) {
+        if ($labels === []) {
             return null;
         }
 
@@ -348,6 +356,7 @@ final class WorkbookParser
             'columns' => [],
             'labels' => $labels,
             'unmapped' => [],
+            'labelRowCount' => count($labelRows),
         ];
     }
 
@@ -365,6 +374,10 @@ final class WorkbookParser
                 continue;
             }
 
+            if ($candidateColumn - $column > 3) {
+                break;
+            }
+
             if ($candidate === null || (is_string($candidate) && trim($candidate) === '')) {
                 continue;
             }
@@ -374,6 +387,15 @@ final class WorkbookParser
             }
 
             return [(int) $candidateColumn, $candidate];
+        }
+
+        if (isset($grid[$rowNumber + 1][$column])) {
+            $below = $grid[$rowNumber + 1][$column];
+            if ($below !== null && (! is_string($below) || trim($below) !== '')) {
+                if (! is_string($below) || ! isset($fieldMap[self::normalizeLabel($below)])) {
+                    return [$column, $below];
+                }
+            }
         }
 
         return null;

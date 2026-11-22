@@ -23,3 +23,5 @@ Thumbs.db
 /auth.json
 /api.json
 docker/data
+# Client workbook contains real personal data; keep it local and untracked.
+/XLSM_Sheets/

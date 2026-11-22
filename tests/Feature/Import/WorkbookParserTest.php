@@ -325,3 +325,19 @@ it('rejects a workbook larger than the configured limit', function () {
     expect($error['code'])->toBe('FILE_TOO_LARGE')
         ->and($error['details']['max_bytes'])->toBe(10);
 });
+
+it('parses the actual client workbook if available in the workspace', function () {
+    $files = glob(base_path('XLSM_Sheets/*.xlsm'));
+    if ($files === []) {
+        $this->markTestSkipped('Actual client workbook not available');
+    }
+
+    $workbook = (new WorkbookParser)->parse($files[0], basename($files[0]));
+
+    expect($workbook->containsMacros)->toBeTrue()
+        ->and(array_keys($workbook->sheets))->toEqualCanonicalizing(['registration', 'appointments', 'receipt'])
+        ->and($workbook->sheet('registration')->shape)->toBe('single')
+        ->and($workbook->sheet('appointments')->shape)->toBe('table')
+        ->and($workbook->sheet('appointments')->headerRow)->toBe(7)
+        ->and($workbook->sheet('receipt')->shape)->toBe('receipt');
+});
