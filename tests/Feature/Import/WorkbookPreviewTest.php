@@ -470,3 +470,51 @@ it('requires authentication and children.create permission', function () {
 
     expect(Storage::disk('imports')->directories())->toBe([]);
 });
+
+it('previews the delivered client workbook without importing or executing it', function () {
+    $files = glob(base_path('XLSM_Sheets/*.xlsm'));
+
+    if ($files === []) {
+        $this->markTestSkipped('Actual client workbook not available');
+    }
+
+    $actor = d214Actor();
+    $originalName = basename($files[0]);
+
+    $response = $this->withToken(d214Token($actor))
+        ->post('/api/v1/imports/preview', [
+            'file' => d214Upload($files[0], $originalName),
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.workbook.contains_macros', true)
+        ->assertJsonPath('data.workbook.sheets.registration', 'التسجيل_المبدأي')
+        ->assertJsonPath('data.workbook.sheets.appointments', 'حجز_ومتابعة_المواعيد')
+        ->assertJsonPath('data.workbook.sheets.receipt', 'إيصال_الموعد')
+        ->assertJsonPath('data.summary.total_rows', 1)
+        ->assertJsonPath('data.summary.eligible_rows', 0)
+        ->assertJsonPath('data.rows.0.kind', 'registration')
+        ->assertJsonPath('data.rows.0.row', 8)
+        ->assertJsonPath('data.rows.0.eligible', false);
+
+    // The delivered template is blank, so the registration row is ineligible
+    // and the empty appointment sheet produces no rows. The receipt is never a
+    // domain row.
+    $codes = array_column($response->json('data.rows.0.errors'), 'code');
+
+    expect($codes)->toContain('NAME_REQUIRED')
+        ->and($codes)->toContain('PARENT_LINKAGE_REQUIRED')
+        ->and($codes)->toContain('PAPER_CONSENT_NOT_CONFIRMED')
+        ->and($response->json('data.rows'))->toHaveCount(1);
+
+    // No cell value, original filename, or workbook path is echoed.
+    $payload = $response->getContent();
+
+    expect($payload)->not->toContain($originalName)
+        ->and($payload)->not->toContain('XLSM_Sheets')
+        ->and(Child::query()->count())->toBe(0)
+        ->and(DB::table('appointments')->count())->toBe(0)
+        ->and(AuditLog::query()->count())->toBe(0);
+
+    // Preview stores the workbook privately for a later explicit confirmation.
+    expect(Storage::disk('imports')->directories())->toHaveCount(1);
+});
