@@ -80,7 +80,7 @@ treated as the same label. Values are never echoed in diagnostics.
 | `اليوم المحجوز` | `appointment_day` | `appointments` | D/E | Unsupported on registration | Appointment data must come from the appointments sheet. |
 | `تاريخ الموعد` | `appointment_date` | `appointments.appointment_date` | B/E | Unsupported on registration | The appointments sheet is the single appointment source. |
 | `ساعة الموعد` | `appointment_time` | `appointments.appointment_date` time | B/E | Unsupported on registration | Same as above. |
-| *(no label in the delivered workbook)* | `parent_name` | **none** (request-only) | E | **Blocked** | Code generation requires a transient `parent_name`. The delivered form has no parent-name field, and the import request deliberately prohibits client-supplied names. See §8. |
+| *(no label in the delivered workbook)* | `parent_name` | **none** (request-only) | E | **Blocked** | Code generation requires a transient `parent_name`. The delivered form has no parent-name field, and the import request deliberately prohibits client-supplied names. See §9 and `docs/CLIENT_DECISIONS_EXCEL_IMPORT.md`. |
 | Consent fields | — | `child_consents` | E | **Requires approved input** | Paper consents are mandatory. Staff must supply the approved `consent_version` + `consent_text_snapshot`, confirm the paper consents, and select the required consent types. No legal text is invented. |
 
 ### 3.2 `حجز_ومتابعة_المواعيد` — appointment / follow-up table
@@ -260,6 +260,10 @@ The importer must not:
 ---
 
 ## 9. Open client decisions and blockers
+
+> The parent-name / parent-linkage decision is prepared for the client in
+> `docs/CLIENT_DECISIONS_EXCEL_IMPORT.md` (alternatives A–G, no option selected).
+> The import UI assessment is in `docs/IMPORT_UI_TECHNICAL_PROPOSAL.md` (proposal only).
 
 | # | Decision / blocker | Blocks |
 |---|---|---|
