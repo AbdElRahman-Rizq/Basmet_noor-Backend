@@ -266,3 +266,43 @@ No commit was amended, rebased, reset, or rewritten. The client workbook was not
 2. Obtain approved consent version/text and branch/status/timezone policies.
 3. Run a real-data import in a safe environment once a filled workbook and decisions exist.
 4. Decide whether an import UI is required; if yes, choose the frontend architecture first.
+
+---
+
+## 14. Continuation (2026-11-24) — decision document and safe verification only
+
+This section records work done after the audit above. No schema, migration, parent/child
+relationship, child-code rule, privacy rule, consent behaviour, or client data was changed.
+
+### 14.1 Added
+
+| Item | Content |
+|---|---|
+| `docs/CLIENT_DECISIONS_EXCEL_IMPORT.md` | Client-facing decision document. Explains why a parent name is required, separates the two decisions (parent linkage vs parent-name source), and lists alternatives A–G with privacy / existing-record / workflow impact. **No alternative selected.** |
+| `docs/IMPORT_UI_TECHNICAL_PROPOSAL.md` | UI proposal using only Blade + Vite/Tailwind + vanilla JS against the existing API. Records that staff authentication (P-32) does not exist, so no UI can be used yet. No UI code added. |
+| Parser tests | 7 new regression tests (24 total in `WorkbookParserTest`). |
+
+### 14.2 New parser coverage (safe, no behaviour change)
+
+- Extended Arabic-Indic (Persian) digits and the Arabic decimal separator (`۱٫۵` → `1.5`).
+- The workbook-declared 1904 date system (`45000.5` → `2027-03-16 12:00:00`).
+- Row / column / cell limits raise `WORKBOOK_TOO_LARGE` with neutral sheet/limit details.
+- A duplicated header label maps only its first column; the duplicate is reported as unmapped.
+- A vertical registration form with merged value cells and vertically merged label cells.
+
+`WorkbookParserTest`: **24 passed / 104 assertions**.
+
+### 14.3 Why no business change was made
+
+The parent-name source changes child-code generation and parent identity. Those are client
+decisions (P-03 / P-04 / P-01). Recorded in `CLIENT_DECISIONS_EXCEL_IMPORT.md`; nothing was
+implemented or assumed.
+
+### 14.4 Commit
+
+| Commit | Message |
+|---|---|
+| `167c4a9` | `test: strengthen workbook parser edge-case coverage` |
+
+Remaining blockers are unchanged from §12, with parent linkage and parent-name source still the
+first two.
