@@ -326,6 +326,97 @@ it('rejects a workbook larger than the configured limit', function () {
         ->and($error['details']['max_bytes'])->toBe(10);
 });
 
+it('normalizes extended Arabic-Indic (Persian) digits and the Arabic decimal separator', function () {
+    $sheets = d213Sheets();
+    $sheets[0]['rows'][1]['G1'] = 'مسجل الداتا';
+    $sheets[0]['rows'][2]['G2'] = ' ۷ ';
+    $sheets[0]['rows'][1]['H1'] = 'الفرع';
+    $sheets[0]['rows'][2]['H2'] = '۱٫۵';
+
+    $registration = d213Parse($sheets)->sheet('registration');
+
+    expect($registration->rows[0]->values['data_registrar'])->toBe('7')
+        ->and($registration->rows[0]->values['branch'])->toBe('1.5');
+});
+
+it('converts dates using the 1904 date system declared by the workbook', function () {
+    $sheets = d213Sheets();
+    $sheets[0]['rows'][1]['G1'] = 'تاريخ التسجيل';
+    $sheets[0]['rows'][2]['G2'] = ['value' => 45000.5, 'style' => 2];
+
+    $registration = d213Parse($sheets, ['date1904' => true])->sheet('registration');
+
+    expect($registration->rows[0]->values['registration_date'])->toBe('2027-03-16 12:00:00');
+});
+
+it('maps only the first column for a duplicated label and reports the duplicate as unmapped', function () {
+    $sheets = d213Sheets();
+    $sheets[0]['rows'][1] = [
+        'A1' => 'اسم الطفل',
+        'B1' => 'اسم الطفل',
+        'C1' => 'العمر',
+        'D1' => 'الجنسية',
+        'E1' => 'الحي',
+        'F1' => 'المشكلة المبدئية',
+    ];
+
+    $registration = d213Parse($sheets)->sheet('registration');
+
+    expect($registration->rows[0]->values['child_name'])->toBe('Muhammad Ali')
+        ->and($registration->unmappedColumns)->toContain('B');
+});
+
+it('reads a vertical form whose value cells and label cells are merged', function () {
+    $sheets = d213Sheets();
+    $sheets[0]['rows'] = [
+        1 => ['C1' => 'اسم الطفل', 'D1' => 'Muhammad Ali'],
+        2 => ['C2' => 'عمر الطفل', 'D2' => 7],
+        3 => ['C3' => 'الجنسية', 'D3' => 'Saudi'],
+        4 => ['C4' => 'المدينة الحي السكني', 'D4' => 'Al Olaya'],
+        5 => ['C5' => 'تفاصيل المشكلة وملاحظات الاستقبال', 'D5' => 'Speech delay'],
+    ];
+    $sheets[0]['merges'] = ['D1:E1', 'C5:C6'];
+
+    $registration = d213Parse($sheets)->sheet('registration');
+
+    expect($registration->rows)->toHaveCount(1)
+        ->and($registration->rows[0]->values)->toMatchArray([
+            'child_name' => 'Muhammad Ali',
+            'age' => 7,
+            'nationality' => 'Saudi',
+            'neighborhood' => 'Al Olaya',
+            'initial_problem' => 'Speech delay',
+        ]);
+});
+
+it('enforces the configured row limit', function () {
+    config(['import.max_rows' => 2]);
+
+    $error = d213Throw(fn () => d213Parse(d213Sheets()));
+
+    expect($error['code'])->toBe('WORKBOOK_TOO_LARGE')
+        ->and($error['details']['sheet'])->toBe('حجز_ومتابعة_المواعيد')
+        ->and($error['details']['limit'])->toBe(2);
+});
+
+it('enforces the configured column limit', function () {
+    config(['import.max_columns' => 3]);
+
+    $error = d213Throw(fn () => d213Parse(d213Sheets()));
+
+    expect($error['code'])->toBe('WORKBOOK_TOO_LARGE')
+        ->and($error['details']['limit'])->toBe(3);
+});
+
+it('enforces the configured cell limit', function () {
+    config(['import.max_cells' => 5]);
+
+    $error = d213Throw(fn () => d213Parse(d213Sheets()));
+
+    expect($error['code'])->toBe('WORKBOOK_TOO_LARGE')
+        ->and($error['details']['limit'])->toBe(5);
+});
+
 it('parses the actual client workbook if available in the workspace', function () {
     $files = glob(base_path('XLSM_Sheets/*.xlsm'));
     if ($files === []) {
