@@ -20,6 +20,10 @@ use App\Support\EnglishNameNormalizer;
  * Output is deliberately value-free: it reports sheet names, row numbers,
  * mapped field keys, neutral error codes/messages, and eligibility. Cell
  * values (especially child/parent names) never enter the response.
+ *
+ * D-056: because the delivered form has no parent-name column, staff may
+ * supply transient English names per registration row via `registration_names`.
+ * Those values stay in memory and are merged over the workbook values.
  */
 final class WorkbookPreviewService
 {
@@ -119,6 +123,25 @@ final class WorkbookPreviewService
         $registration = $workbook->sheet('registration');
         $appointments = $workbook->sheet('appointments');
 
+        $suppliedNames = $this->registrationNames($input);
+
+        if ($suppliedNames !== []) {
+            $registrationRowNumbers = $registration === null
+                ? []
+                : array_map(fn (ParsedRow $row): int => $row->rowNumber, $registration->rows);
+
+            $unknownRows = array_values(array_diff(array_keys($suppliedNames), $registrationRowNumbers));
+
+            if ($unknownRows !== []) {
+                throw new ImportException(
+                    'IMPORT_NAME_ROW_UNKNOWN',
+                    'The supplied names reference a row that is not in the registration sheet.',
+                    ['rows' => $unknownRows],
+                    status: 422,
+                );
+            }
+        }
+
         [$parent, $parentError] = $registration !== null && $registration->rows !== []
             ? $this->resolveParent($input['parent_id'] ?? null)
             : [null, null];
@@ -161,6 +184,7 @@ final class WorkbookPreviewService
                         $resolvedConsents,
                         $consentError,
                         $knowledgeSources,
+                        $suppliedNames[$row->rowNumber] ?? null,
                     );
 
                     $rows[] = $preview;
@@ -225,11 +249,17 @@ final class WorkbookPreviewService
      */
     private function resolveParent(mixed $parentId): array
     {
+        // D-057: parent linkage is optional. An absent value creates an
+        // unlinked child; an explicitly supplied value must resolve.
+        if ($parentId === null) {
+            return [null, null];
+        }
+
         if (! is_string($parentId) || trim($parentId) === '') {
             return [null, [
                 'field' => 'parent_id',
-                'code' => 'PARENT_LINKAGE_REQUIRED',
-                'reason' => 'Explicit parent linkage is required',
+                'code' => 'PARENT_NOT_FOUND',
+                'reason' => 'The linked parent account is not available',
             ]];
         }
 
@@ -246,6 +276,38 @@ final class WorkbookPreviewService
         }
 
         return [$parent, null];
+    }
+
+    /**
+     * Normalize the explicit per-row transient names supplied by staff.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<int, array{child_name: string, parent_name: string}>
+     */
+    private function registrationNames(array $input): array
+    {
+        $names = [];
+
+        foreach ($input['registration_names'] ?? [] as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+
+            $row = (int) ($entry['row'] ?? 0);
+            $childName = $entry['child_name'] ?? null;
+            $parentName = $entry['parent_name'] ?? null;
+
+            if ($row < 1 || ! is_string($childName) || ! is_string($parentName)) {
+                continue;
+            }
+
+            $names[$row] = [
+                'child_name' => $childName,
+                'parent_name' => $parentName,
+            ];
+        }
+
+        return $names;
     }
 
     /**
@@ -337,6 +399,7 @@ final class WorkbookPreviewService
      * @param  array<int, array<string, mixed>>  $resolvedConsents
      * @param  array{field: string, code: string, reason: string}|null  $consentError
      * @param  array<string, string>  $knowledgeSources
+     * @param  array{child_name: string, parent_name: string}|null  $supplement
      * @return array{0: ImportPreviewRow, 1: ImportRecord|null}
      */
     private function registrationRow(
@@ -347,6 +410,7 @@ final class WorkbookPreviewService
         array $resolvedConsents,
         ?array $consentError,
         array $knowledgeSources,
+        ?array $supplement,
     ): array {
         $values = $row->values;
         $errors = [];
@@ -377,8 +441,10 @@ final class WorkbookPreviewService
             }
         }
 
-        $childName = $this->text($values['child_name'] ?? null, 120);
-        $parentName = $this->text($values['parent_name'] ?? null, 120);
+        // D-056: explicitly supplied staff names are authoritative and override
+        // workbook values for the same row; workbook values are the fallback.
+        $childName = $this->text($supplement['child_name'] ?? $values['child_name'] ?? null, 120);
+        $parentName = $this->text($supplement['parent_name'] ?? $values['parent_name'] ?? null, 120);
 
         if ($childName === null) {
             $errors[] = $this->error(
@@ -532,14 +598,14 @@ final class WorkbookPreviewService
             errors: $errors,
         );
 
-        $record = $errors === [] && $parent !== null && $childName !== null && $parentName !== null
+        $record = $errors === [] && $childName !== null && $parentName !== null
             && $age !== null && $nationality !== null && $neighborhood !== null && $initialProblem !== null
             ? new ImportRecord(
                 kind: 'registration',
                 sheet: $sheet->name,
                 rowNumber: $row->rowNumber,
                 payload: [
-                    'parent_id' => $parent->id,
+                    'parent_id' => $parent?->id,
                     'child_name' => $childName,
                     'parent_name' => $parentName,
                     'age' => $age,
@@ -826,6 +892,8 @@ final class WorkbookPreviewService
         $notices = [
             'The receipt worksheet is detected but is never parsed or imported.',
             'Child and parent names are used only to derive the system child code; they are never stored, logged, or returned.',
+            'Transient names supplied for registration rows must be supplied again at confirmation; they are never retained.',
+            'Parent linkage is optional; a child may be created without a parent account.',
             'No child-level duplicate identity key is approved; only system codes, consents, and import-session idempotency are enforced.',
             'Only assessment appointments can be imported; workbook appointment type, status, priority, and department values are unsupported.',
         ];

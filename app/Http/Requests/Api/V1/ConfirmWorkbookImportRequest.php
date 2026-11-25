@@ -8,9 +8,10 @@ use Illuminate\Validation\Rule;
 /**
  * Validates the explicit confirmation of a previewed workbook import.
  *
- * Confirmation re-supplies the staff linkage that was used for the preview.
- * The workbook itself is re-parsed under a private lock, so the client cannot
- * submit rows or names directly. Names remain transient inside the workbook.
+ * Confirmation re-supplies the staff linkage and the transient per-record
+ * names used for the preview (D-056). Nothing name-related is retained between
+ * preview and confirmation: the workbook is re-parsed under a private lock and
+ * names exist only in memory. Top-level name keys remain prohibited.
  */
 final class ConfirmWorkbookImportRequest extends FormRequest
 {
@@ -27,6 +28,7 @@ final class ConfirmWorkbookImportRequest extends FormRequest
         return [
             'parent_id' => [
                 'sometimes',
+                'nullable',
                 'uuid',
                 Rule::exists('parents', 'id')->whereNull('deleted_at'),
             ],
@@ -40,6 +42,14 @@ final class ConfirmWorkbookImportRequest extends FormRequest
             'consents.*.accepted_at' => ['sometimes', 'date'],
             'consents.*.accepted_by_user_id' => ['prohibited'],
             'consents.*.recorded_by_user_id' => ['prohibited'],
+
+            // D-056: confirmation re-supplies the transient names because they
+            // are deliberately never retained in the session manifest.
+            'registration_names' => ['sometimes', 'array', 'max:20000'],
+            'registration_names.*' => ['array:row,child_name,parent_name'],
+            'registration_names.*.row' => ['required', 'integer', 'min:1', 'distinct'],
+            'registration_names.*.child_name' => ['required', 'string', 'max:120'],
+            'registration_names.*.parent_name' => ['required', 'string', 'max:120'],
 
             'appointment_links' => ['sometimes', 'array'],
             'appointment_links.*.row' => ['sometimes', 'integer', 'min:1'],

@@ -414,6 +414,70 @@ it('never leaks child or parent names into database, audit logs, or error respon
     expect(Storage::disk('imports')->directories())->toBeEmpty();
 });
 
+it('never persists or leaks transient request-supplied names during import', function () {
+    $actor = d216User();
+    $types = d216ConsentTypes();
+    $childSecret = 'Zqreqchild'.Str::lower(Str::random(6));
+    $parentSecret = 'Pqreqparent'.Str::lower(Str::random(6));
+
+    $path = XlsxFixture::create(d216Sheets([
+        2 => [
+            'C2' => 6,
+            'D2' => 'Saudi',
+            'E2' => 'Al Malqa',
+            'F2' => 'Speech assessment',
+            'H2' => true,
+        ],
+    ]));
+
+    $linkage = d216Linkage(fixtureParent(), $types);
+    unset($linkage['parent_id']);
+
+    $names = [
+        'registration_names' => [[
+            'row' => 2,
+            'child_name' => 'Zainab '.$childSecret,
+            'parent_name' => 'Yousef '.$parentSecret,
+        ]],
+    ];
+
+    $previewResponse = $this->withToken(d216Token($actor))
+        ->post('/api/v1/imports/preview', [
+            'file' => d216Upload($path),
+            ...$linkage,
+            ...$names,
+        ])->assertOk();
+
+    expect($previewResponse->getContent())->not->toContain($childSecret)
+        ->and($previewResponse->getContent())->not->toContain($parentSecret);
+
+    // The private session manifest is the only artifact that survives preview.
+    $token = $previewResponse->json('data.token');
+    $manifest = Storage::disk('imports')->get($token.'/manifest.json');
+
+    expect($manifest)->toBeString()
+        ->and($manifest)->not->toContain($childSecret)
+        ->and($manifest)->not->toContain($parentSecret);
+
+    // Confirmation re-supplies the names; they are still never retained.
+    $this->withToken(d216Token($actor))
+        ->post("/api/v1/imports/{$token}/confirm", [...$linkage, ...$names])
+        ->assertCreated();
+
+    expect(PrivacyScanner::databaseHits($childSecret))->toBeEmpty()
+        ->and(PrivacyScanner::databaseHits($parentSecret))->toBeEmpty();
+
+    $audit = AuditLog::query()->where('entity_name', 'workbook_imports')->latest()->first();
+
+    expect($audit)->not->toBeNull()
+        ->and(json_encode($audit->new_values))->not->toContain($childSecret)
+        ->and(json_encode($audit->new_values))->not->toContain($parentSecret);
+
+    expect(PrivacyScanner::fileHits(storage_path('logs'), $childSecret))->toBeEmpty()
+        ->and(PrivacyScanner::fileHits(storage_path('logs'), $parentSecret))->toBeEmpty()
+        ->and(Storage::disk('imports')->directories())->toBeEmpty();
+});
+
 it('enforces atomic rollback when an error occurs during batch import execution', function () {
     $actor = d216User();
     $parent = fixtureParent();

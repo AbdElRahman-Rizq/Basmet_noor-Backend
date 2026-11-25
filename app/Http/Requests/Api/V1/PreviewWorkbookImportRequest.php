@@ -8,9 +8,12 @@ use Illuminate\Validation\Rule;
 /**
  * Validates a workbook preview request.
  *
- * The uploaded file is the only source of child data. The request carries
- * explicit staff linkage (parent, consents, appointment rows) and must never
- * carry child/parent names, which remain transient inside the workbook.
+ * The workbook is the source of domain row data. Staff explicitly supply the
+ * optional parent linkage, paper-consent evidence, and — because the delivered
+ * form has no parent-name column — per-record transient English names for code
+ * generation (D-056). Those names are never persisted. Top-level name keys
+ * remain prohibited so personal data cannot be smuggled outside the explicit
+ * `registration_names` channel.
  */
 final class PreviewWorkbookImportRequest extends FormRequest
 {
@@ -29,6 +32,7 @@ final class PreviewWorkbookImportRequest extends FormRequest
 
             'parent_id' => [
                 'sometimes',
+                'nullable',
                 'uuid',
                 Rule::exists('parents', 'id')->whereNull('deleted_at'),
             ],
@@ -42,6 +46,15 @@ final class PreviewWorkbookImportRequest extends FormRequest
             'consents.*.accepted_at' => ['sometimes', 'date'],
             'consents.*.accepted_by_user_id' => ['prohibited'],
             'consents.*.recorded_by_user_id' => ['prohibited'],
+
+            // D-056: transient names for code generation, scoped to a
+            // registration-sheet row. Never persisted, audited, logged, or
+            // returned. Both names are required when an entry is present.
+            'registration_names' => ['sometimes', 'array', 'max:20000'],
+            'registration_names.*' => ['array:row,child_name,parent_name'],
+            'registration_names.*.row' => ['required', 'integer', 'min:1', 'distinct'],
+            'registration_names.*.child_name' => ['required', 'string', 'max:120'],
+            'registration_names.*.parent_name' => ['required', 'string', 'max:120'],
 
             'appointment_links' => ['sometimes', 'array'],
             'appointment_links.*.row' => ['sometimes', 'integer', 'min:1'],

@@ -273,8 +273,8 @@ it('reports every row as ineligible when explicit staff linkage is missing', fun
     $registrationErrors = array_column($response->json('data.rows.0.errors'), 'code');
     $appointmentErrors = array_column($response->json('data.rows.1.errors'), 'code');
 
-    expect($registrationErrors)->toContain('PARENT_LINKAGE_REQUIRED')
-        ->and($registrationErrors)->toContain('PAPER_CONSENT_NOT_CONFIRMED')
+    expect($registrationErrors)->toContain('PAPER_CONSENT_NOT_CONFIRMED')
+        ->and($registrationErrors)->not->toContain('PARENT_LINKAGE_REQUIRED')
         ->and($appointmentErrors)->toContain('APPOINTMENT_LINKAGE_REQUIRED')
         ->and(Child::query()->count())->toBe(0)
         ->and(DB::table('appointments')->count())->toBe(0)
@@ -282,6 +282,118 @@ it('reports every row as ineligible when explicit staff linkage is missing', fun
 
     // The consent types were not requested, so no digital detail was inferred.
     expect($types)->toHaveCount(3);
+});
+
+it('previews an unlinked registration when staff supply transient English names', function () {
+    $actor = d214Actor();
+    $types = d214ConsentTypes();
+    $childSecret = 'Qzchildsecretimport';
+    $parentSecret = 'Qzparentsecretimport';
+
+    $path = XlsxFixture::create(d214Sheets([
+        2 => [
+            'C2' => 9,
+            'D2' => 'Saudi',
+            'E2' => 'Al Narjis',
+            'F2' => 'Language delay',
+            'H2' => true,
+        ],
+    ]));
+
+    $linkage = d214Linkage(fixtureParent(), $types);
+    unset($linkage['parent_id']);
+
+    $response = $this->withToken(d214Token($actor))
+        ->post('/api/v1/imports/preview', [
+            'file' => d214Upload($path),
+            ...$linkage,
+            'registration_names' => [[
+                'row' => 2,
+                'child_name' => 'Noura '.$childSecret,
+                'parent_name' => 'Fahad '.$parentSecret,
+            ]],
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.summary.eligible_rows', 1)
+        ->assertJsonPath('data.rows.0.eligible', true)
+        ->assertJsonPath('data.rows.0.errors', []);
+
+    $payload = $response->getContent();
+
+    expect($payload)->not->toContain($childSecret)
+        ->and($payload)->not->toContain($parentSecret)
+        ->and(Child::query()->count())->toBe(0)
+        ->and(AuditLog::query()->count())->toBe(0);
+
+    $token = $response->json('data.token');
+    $manifest = Storage::disk('imports')->get($token.'/manifest.json');
+
+    expect($manifest)->toBeString()
+        ->and($manifest)->not->toContain($childSecret)
+        ->and($manifest)->not->toContain($parentSecret);
+});
+
+it('rejects transient names that reference a row outside the registration sheet', function () {
+    $actor = d214Actor();
+    $types = d214ConsentTypes();
+
+    $path = XlsxFixture::create(d214Sheets(d214RegistrationRow()));
+    $linkage = d214Linkage(fixtureParent(), $types);
+    unset($linkage['parent_id']);
+
+    $this->withToken(d214Token($actor))
+        ->post('/api/v1/imports/preview', [
+            'file' => d214Upload($path),
+            ...$linkage,
+            'registration_names' => [[
+                'row' => 99,
+                'child_name' => 'Valid Name',
+                'parent_name' => 'Valid Parent',
+            ]],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'IMPORT_NAME_ROW_UNKNOWN')
+        ->assertJsonPath('error.details.rows.0', 99);
+
+    expect(Storage::disk('imports')->directories())->toBeEmpty()
+        ->and(Child::query()->count())->toBe(0);
+});
+
+it('does not consume a sequence value when supplemental names are unconfirmable', function () {
+    $actor = d214Actor();
+    $types = d214ConsentTypes();
+    $before = (int) DB::scalar('select last_value from child_code_sequence');
+
+    $path = XlsxFixture::create(d214Sheets([
+        2 => [
+            'C2' => 8,
+            'D2' => 'Saudi',
+            'E2' => 'Al Narjis',
+            'F2' => 'Language delay',
+            'H2' => true,
+        ],
+    ]));
+
+    $linkage = d214Linkage(fixtureParent(), $types);
+    unset($linkage['parent_id']);
+
+    $response = $this->withToken(d214Token($actor))
+        ->post('/api/v1/imports/preview', [
+            'file' => d214Upload($path),
+            ...$linkage,
+            'registration_names' => [[
+                'row' => 2,
+                'child_name' => 'A',
+                'parent_name' => 'B',
+            ]],
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.summary.eligible_rows', 0);
+
+    $codes = array_column($response->json('data.rows.0.errors'), 'code');
+
+    expect($codes)->toContain('NAME_UNCONFIRMABLE')
+        ->and((int) DB::scalar('select last_value from child_code_sequence'))->toBe($before);
 });
 
 it('marks unsupported and undecided fields ineligible without echoing values', function () {
@@ -502,7 +614,7 @@ it('previews the delivered client workbook without importing or executing it', f
     $codes = array_column($response->json('data.rows.0.errors'), 'code');
 
     expect($codes)->toContain('NAME_REQUIRED')
-        ->and($codes)->toContain('PARENT_LINKAGE_REQUIRED')
+        ->and($codes)->not->toContain('PARENT_LINKAGE_REQUIRED')
         ->and($codes)->toContain('PAPER_CONSENT_NOT_CONFIRMED')
         ->and($response->json('data.rows'))->toHaveCount(1);
 

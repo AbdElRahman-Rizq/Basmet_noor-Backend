@@ -503,3 +503,112 @@ it('requires authentication and children.create permission to confirm', function
     expect(Child::query()->count())->toBe(0)
         ->and(Storage::disk('imports')->directories())->toHaveCount(1);
 });
+
+it('imports a child without a parent using transient staff-supplied names', function () {
+    $actor = d215Actor();
+    $types = d215ConsentTypes();
+    KnowledgeSource::create(['name' => 'Referral', 'is_active' => true]);
+
+    // The delivered workbook has no name values; staff supply them explicitly.
+    $path = XlsxFixture::create(d215Sheets(d215RegistrationRow([
+        'A2' => null,
+        'B2' => null,
+    ])));
+
+    $linkage = d215Linkage(fixtureParent(), $types);
+    unset($linkage['parent_id']);
+
+    $names = [
+        'registration_names' => [[
+            'row' => 2,
+            'child_name' => 'Noura Import',
+            'parent_name' => 'Fahad Import',
+        ]],
+    ];
+
+    $token = d215Preview($this, $actor, $path, [...$linkage, ...$names]);
+
+    $this->withToken(d215Token($actor))
+        ->post("/api/v1/imports/{$token}/confirm", [...$linkage, ...$names])
+        ->assertCreated()
+        ->assertJsonPath('data.summary.children_created', 1)
+        ->assertJsonPath('data.summary.consent_records', 3);
+
+    $child = Child::query()->sole();
+
+    expect($child->parent_id)->toBeNull()
+        ->and($child->parent)->toBeNull()
+        ->and($child->child_code)->toStartWith('NOFA')
+        ->and(DB::table('child_consents')->count())->toBe(3)
+        ->and(DB::table('child_consents')->whereNull('accepted_by_user_id')->count())->toBe(3)
+        ->and(DB::table('child_consents')->where('recorded_by_user_id', $actor->id)->count())->toBe(3)
+        ->and(Storage::disk('imports')->directories())->toBeEmpty();
+});
+
+it('lets staff-supplied names override workbook names for code generation', function () {
+    $actor = d215Actor();
+    $parent = fixtureParent();
+    $types = d215ConsentTypes();
+    KnowledgeSource::create(['name' => 'Referral', 'is_active' => true]);
+
+    $path = XlsxFixture::create(d215Sheets(d215RegistrationRow([
+        'A2' => 'Stale Child',
+        'B2' => 'Stale Parent',
+    ])));
+
+    $names = [
+        'registration_names' => [[
+            'row' => 2,
+            'child_name' => 'Mona Override',
+            'parent_name' => 'Sami Override',
+        ]],
+    ];
+
+    $linkage = d215Linkage($parent, $types);
+    $token = d215Preview($this, $actor, $path, [...$linkage, ...$names]);
+
+    $this->withToken(d215Token($actor))
+        ->post("/api/v1/imports/{$token}/confirm", [...$linkage, ...$names])
+        ->assertCreated();
+
+    $child = Child::query()->sole();
+
+    expect($child->child_code)->toStartWith('MOSA')
+        ->and($child->child_code)->not->toStartWith('STST')
+        ->and($child->parent_id)->toBe($parent->id);
+});
+
+it('refuses confirmation when transient names are not re-supplied', function () {
+    $actor = d215Actor();
+    $types = d215ConsentTypes();
+    KnowledgeSource::create(['name' => 'Referral', 'is_active' => true]);
+
+    $path = XlsxFixture::create(d215Sheets(d215RegistrationRow([
+        'A2' => null,
+        'B2' => null,
+    ])));
+
+    $linkage = d215Linkage(fixtureParent(), $types);
+    unset($linkage['parent_id']);
+
+    $names = [
+        'registration_names' => [[
+            'row' => 2,
+            'child_name' => 'Noura Import',
+            'parent_name' => 'Fahad Import',
+        ]],
+    ];
+
+    $token = d215Preview($this, $actor, $path, [...$linkage, ...$names]);
+
+    // Names are never retained in the session manifest, so omitting them at
+    // confirmation makes the row ineligible instead of silently reusing them.
+    $this->withToken(d215Token($actor))
+        ->post("/api/v1/imports/{$token}/confirm", $linkage)
+        ->assertUnprocessable()
+        ->assertJsonPath('error.code', 'IMPORT_ROWS_INELIGIBLE');
+
+    expect(Child::query()->count())->toBe(0)
+        ->and(DB::table('child_consents')->count())->toBe(0)
+        ->and(Storage::disk('imports')->directories())->toBeEmpty();
+});
