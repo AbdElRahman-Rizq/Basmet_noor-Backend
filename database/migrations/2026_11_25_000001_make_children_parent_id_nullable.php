@@ -22,7 +22,7 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::table('children')->whereNull('parent_id')->exists()) {
-            throw new \RuntimeException(
+            throw new RuntimeException(
                 'Cannot restore NOT NULL on children.parent_id while unlinked children exist.',
             );
         }
