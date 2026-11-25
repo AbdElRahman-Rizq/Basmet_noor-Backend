@@ -13,8 +13,11 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
- * Registers a child against an existing parent account and records the three
- * paper consents in one transaction (DATABASE_DESIGN.md §9 and §10).
+ * Registers a child, optionally against an existing parent account, and records
+ * the three paper consents in one transaction (DATABASE_DESIGN.md §9 and §10).
+ *
+ * D-057: a child may be registered before a parent account exists; `parent_id`
+ * is then stored as NULL. No parent account is ever created implicitly.
  *
  * The child/parent names are only used to derive the code. They are never
  * written to the database, the audit log, or any response payload.
@@ -33,23 +36,28 @@ final class RegisterChildAction
     public function execute(array $data, User $actor, ?Request $request = null): Child
     {
         return DB::transaction(function () use ($data, $actor, $request): Child {
-            $parent = ParentProfile::query()
-                ->whereNull('deleted_at')
-                ->find($data['parent_id']);
+            $parent = null;
+            $parentId = $data['parent_id'] ?? null;
 
-            if ($parent === null) {
-                throw new ChildRegistrationException(
-                    'PARENT_NOT_FOUND',
-                    'The selected parent account is not available.',
-                    ['parent_id' => $data['parent_id']],
-                );
+            if ($parentId !== null) {
+                $parent = ParentProfile::query()
+                    ->whereNull('deleted_at')
+                    ->find($parentId);
+
+                if ($parent === null) {
+                    throw new ChildRegistrationException(
+                        'PARENT_NOT_FOUND',
+                        'The selected parent account is not available.',
+                        ['parent_id' => $parentId],
+                    );
+                }
             }
 
             $consents = $this->consentValidator->resolve($data['consents']);
             $code = $this->generateCode($data['child_name'], $data['parent_name']);
 
             $child = Child::create([
-                'parent_id' => $parent->id,
+                'parent_id' => $parent?->id,
                 'child_code' => $code['child_code'],
                 'sequence_number' => $code['sequence_number'],
                 'age' => $data['age'],

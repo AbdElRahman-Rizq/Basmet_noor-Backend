@@ -8,6 +8,9 @@ use Illuminate\Validation\Rule;
 /**
  * Validates the child registration request.
  *
+ * `parent_id` is optional (D-057): a child may be registered before a parent
+ * account exists. When present it must reference a non-deleted parent.
+ *
  * `child_name` and `parent_name` are request-only inputs: they are used
  * transiently to derive the child code and are never validated into a stored
  * column, audit row, log entry, or response (DATABASE_DESIGN.md §9.4).
@@ -31,7 +34,8 @@ final class RegisterChildRequest extends FormRequest
     {
         return [
             'parent_id' => [
-                'required',
+                'sometimes',
+                'nullable',
                 'uuid',
                 Rule::exists('parents', 'id')->whereNull('deleted_at'),
             ],

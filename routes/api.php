@@ -99,8 +99,9 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
     Route::middleware('can:update,knowledgeSource')
         ->patch('/knowledge-sources/{knowledgeSource}', UpdateKnowledgeSourceController::class);
 
-    // Children: registration against an existing parent account. Identity is
-    // never derived from a phone number and the child name is request-only.
+    // Children: registration optionally against an existing parent account
+    // (D-057 allows no parent). Identity is never derived from a phone number
+    // and the child/parent names are request-only.
     Route::middleware('can:create,'.Child::class)
         ->post('/children', RegisterChildController::class);
 

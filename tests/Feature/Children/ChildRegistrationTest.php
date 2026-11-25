@@ -178,7 +178,34 @@ it('lets a co admin with children.create register a child', function () {
         ->assertJsonPath('data.parent_id', $parent->id);
 });
 
-it('rejects registration when parent_id is missing', function () {
+it('registers a child without a linked parent account', function () {
+    $actor = d25SuperAdmin();
+    $types = d25ConsentTypes();
+    $payload = d25Payload(fixtureParent(), $types, ['parent_id' => null]);
+
+    $this->withToken(d25Token($actor))
+        ->postJson('/api/v1/children', $payload)
+        ->assertCreated()
+        ->assertJsonPath('data.parent_id', null);
+
+    $child = Child::query()->sole();
+
+    expect($child->parent_id)->toBeNull()
+        ->and($child->parent)->toBeNull()
+        ->and($child->child_code)->toStartWith('MUAL')
+        ->and(DB::table('child_consents')->count())->toBe(3)
+        ->and(DB::table('child_consents')->whereNull('accepted_by_user_id')->count())->toBe(3)
+        ->and(DB::table('child_consents')->where('recorded_by_user_id', $actor->id)->count())->toBe(3);
+
+    $log = AuditLog::query()->where('record_id', $child->id)->sole();
+
+    expect($log->new_values)->toHaveKey('parent_id')
+        ->and($log->new_values['parent_id'])->toBeNull()
+        ->and(json_encode($log->new_values))->not->toContain('Muhammad Ali')
+        ->and(json_encode($log->new_values))->not->toContain('Ali Hassan');
+});
+
+it('accepts a registration payload that omits parent_id entirely', function () {
     $actor = d25SuperAdmin();
     $types = d25ConsentTypes();
     $payload = d25Payload(fixtureParent(), $types);
@@ -186,13 +213,10 @@ it('rejects registration when parent_id is missing', function () {
 
     $this->withToken(d25Token($actor))
         ->postJson('/api/v1/children', $payload)
-        ->assertUnprocessable()
-        ->assertJsonPath('error.code', 'VALIDATION_ERROR')
-        ->assertJsonStructure(['error' => ['details' => ['parent_id']]]);
+        ->assertCreated()
+        ->assertJsonPath('data.parent_id', null);
 
-    expect(Child::query()->count())->toBe(0)
-        ->and(DB::table('child_consents')->count())->toBe(0)
-        ->and(DB::table('audit_logs')->count())->toBe(0);
+    expect(Child::query()->sole()->parent_id)->toBeNull();
 });
 
 it('rejects registration when the parent does not exist', function () {
