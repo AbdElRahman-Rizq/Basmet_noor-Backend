@@ -37,4 +37,12 @@ class ChildFactory extends Factory
     {
         return $this->state(fn () => ['knowledge_source_id' => null]);
     }
+
+    /**
+     * D-057: a child may be registered before a parent account exists.
+     */
+    public function withoutParent(): static
+    {
+        return $this->state(fn () => ['parent_id' => null]);
+    }
 }

@@ -216,6 +216,23 @@ it('scenario 16: a second child for the same parent reuses the parent profile', 
         ->and(User::count())->toBe($usersBefore);
 });
 
+it('scenario 16b: a child may exist without a parent account (D-057)', function () {
+    $child = Child::factory()->withoutParent()->create();
+
+    expect($child->parent_id)->toBeNull()
+        ->and($child->parent)->toBeNull()
+        ->and(Child::query()->find($child->id))->not->toBeNull();
+});
+
+it('scenario 16c: deleting a linked parent is still restricted (D-057)', function () {
+    $parent = fixtureParent();
+    fixtureChild(['parent_id' => $parent->id]);
+
+    // The nullable FK keeps RESTRICT: an unlinked child is unaffected, but a
+    // linked parent cannot be hard-deleted while children reference it.
+    expectDbFailure(fn () => $parent->forceDelete());
+});
+
 it('scenario 17: duplicate parent identifiers are rejected', function () {
     $parent = fixtureParent();
 

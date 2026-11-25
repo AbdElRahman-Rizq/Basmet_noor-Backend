@@ -11,10 +11,10 @@ it('runs every migration against the isolated test database', function () {
 
     $applied = DB::table('migrations')->pluck('migration');
 
-    expect($applied)->toHaveCount(19)
+    expect($applied)->toHaveCount(20)
         ->and($applied->first())->toContain('000001_create_roles_permissions_tables')
         ->and($applied->contains('2026_11_17_000018_create_audit_logs_table'))->toBeTrue()
-        ->and($applied->last())->toContain('102008_create_personal_access_tokens_table');
+        ->and($applied->last())->toContain('2026_11_25_000001_make_children_parent_id_nullable');
 });
 
 it('creates every approved table only', function () {
