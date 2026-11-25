@@ -1,9 +1,21 @@
 # قرارات العميل المطلوبة — مصدر «اسم ولي الأمر» عند استيراد Excel
 
 **الجهة المستهدفة:** العميل / إدارة المركز
-**الحالة:** ⛔ **بانتظار قرار العميل — لم يُختر أي بديل ولم يُنفَّذ أي تغيير**
-**آخر تحديث:** 2026-11-24
-**المرجع التقني:** `docs/EXCEL_IMPORT_MAPPING.md` · `docs/EXCEL_IMPORT_FINAL_AUDIT.md`
+**الحالة:** ✅ **محسوم — D-056 + D-057 (2026-11-25).** البدائل أدناه محفوظة كسجل تاريخي فقط.
+**آخر تحديث:** 2026-11-25
+**المرجع التقني:** `docs/EXCEL_IMPORT_MAPPING.md` · `docs/DECISIONS.md` (D-056/D-057)
+
+---
+
+## 0. القرار المعتمد (D-056 + D-057)
+
+| البُعد | القرار | الأثر |
+|---|---|---|
+| **ب 2 — مصدر الاسم** | **D-056:** الموظف المخوّل يُدخل اسم الطفل واسم ولي الأمر **بالإنجليزية** لكل صف تسجيل عبر قناة صريحة محدودة `registration_names[]` (`row`, `child_name`, `parent_name` فقط). | تُستخدم الأسماء **لحظيًا فقط** لتوليد الكود (D-041 بلا تغيير)، وتتجاوز أي قيمة في الملف، ولا تُخزَّن/تُدقَّق/تُسجَّل/تُعاد/تُحفظ في جلسة الاستيراد. تُعاد في التأكيد. |
+| **ب 1 — الربط** | **D-057:** `parent_id` أصبح **اختياريًا**؛ يمكن إنشاء الطفل بـ `parent_id = NULL` قبل وجود حساب ولي الأمر. | لا إنشاء تلقائي لولي الأمر، ولا مطابقة بالجوال (D-044). الـ FK يبقى `RESTRICT`، وربط ولي أمر قائم بطفل أو أكثر مدعوم على مستوى الـ Schema فقط (لا Endpoint حاليًا). |
+
+> الأسماء تُرفض قبل استهلاك أي قيمة من `child_code_sequence`، ولا يوجد Fallback أو أحرف يدوية،
+> ولم تتغيّر صيغة الكود `first2(child)+first2(parent)+seq`.
 
 ---
 
@@ -21,8 +33,10 @@ Therefore two separate decisions are needed:
 1. **Parent linkage** — which existing parent account each row belongs to.
 2. **Parent-name source** — where the two letters for the code come from.
 
-This document lists the available alternatives (A–F) and their impact on privacy, existing records, and
-the registration workflow. **No alternative has been selected by the implementation team.**
+This document originally listed the available alternatives (A–F) and their impact on privacy,
+existing records, and the registration workflow. **The client approved D-056 (staff-supplied
+transient names via `registration_names[]`) and D-057 (optional parent linkage).** The
+alternatives below are retained as a historical record; §0 states the chosen outcome.
 
 ---
 
@@ -35,11 +49,15 @@ the registration workflow. **No alternative has been selected by the implementat
   فقط، ورقم الجوال **ليس** مفتاح هوية (D-044).
 - قاعدة كود الطفل المعتمدة (D-041) تحتاج **اسم الطفل واسم ولي الأمر معًا**:
   أول حرفين إنجليزيين من كل اسم + رقم تسلسلي عام.
-- واجهة الاستيراد ترفض عمدًا أي اسم يُرسَل من العميل (`child_name` / `parent_name` ممنوعان في الطلب)،
-  لأن الأسماء تُستخدم لحظيًا ولا تُخزَّن ولا تُسجَّل ولا تُعاد في أي استجابة.
-- **لا توجد حاليًا أي واجهة أو Endpoint لإنشاء حساب ولي أمر.** الحساب يجب أن يكون موجودًا مسبقًا.
-- النتيجة: كل صفوف التسجيل من هذا الملف **غير مؤهلة للاستيراد** حتى يُحسم القرار، وتظهر لها أخطاء
-  `NAME_REQUIRED` و`PARENT_LINKAGE_REQUIRED`.
+- ~~واجهة الاستيراد ترفض عمدًا أي اسم يُرسَل من العميل (`child_name` / `parent_name` ممنوعان في الطلب)~~
+  **مُحدَّث بـ D-056:** المفتاحان العلويان ما زالا ممنوعين، لكن أسماء التوليد تُقبل الآن **فقط** عبر
+  `registration_names[]` المرتبطة برقم صف التسجيل، وتظل لحظية ولا تُخزَّن ولا تُسجَّل ولا تُعاد.
+- ~~**لا توجد حاليًا أي واجهة أو Endpoint لإنشاء حساب ولي أمر.** الحساب يجب أن يكون موجودًا مسبقًا.~~
+  **مُحدَّث بـ D-057:** الحساب لم يعد شرطًا مسبقًا؛ يمكن التسجيل بـ `parent_id = NULL`.
+- ~~النتيجة: كل صفوف التسجيل من هذا الملف غير مؤهلة حتى يُحسم القرار، وتظهر لها أخطاء
+  `NAME_REQUIRED` و`PARENT_LINKAGE_REQUIRED`.~~
+  **مُحدَّث:** غياب `parent_id` لم يعد مانعًا، ويمكن تأهيل الصفوف بتزويد الأسماء عبر `registration_names[]`.
+  تبقى موانع أخرى قائمة (نص/نسخة الإقرار، ربط الفرع، مفردات الحالة، المنطقة الزمنية).
 
 ---
 
@@ -63,9 +81,9 @@ the registration workflow. **No alternative has been selected by the implementat
 |---|---|---|
 | خريطة Excel (`config/import.php`) | تحتوي تسميات بديلة مثل «اسم ولي الأمر» و«اسم الأب»، لكن **الاستمارة المسلّمة لا تحتوي أيًّا منها**. | لا يوجد حقل مصدر للاسم |
 | المعاينة (`WorkbookPreviewService`) | تبحث عن `parent_name` داخل الملف؛ غيابه ⇒ `NAME_REQUIRED`. | صف غير مؤهل |
-| الربط (`resolveParent`) | تتطلب `parent_id` صريحًا لحساب ولي أمر قائم وغير محذوف؛ غيابه ⇒ `PARENT_LINKAGE_REQUIRED`. | صف غير مؤهل |
-| طلب المعاينة والتأكيد | `parent_name` و`child_name` **ممنوعان** في الطلب. | لا يمكن للموظف إرسال الاسم عبر الـ API الحالي |
-| تسجيل الطفل (`RegisterChildAction`) | يطلب `parent_id` + `child_name` + `parent_name` ويولّد الكود. | لا يعمل بدون الاسمين |
+| الربط (`resolveParent`) | `parent_id` اختياري (D-057)؛ عند تمريره يجب أن يشير إلى حساب قائم غير محذوف، وإلا `PARENT_NOT_FOUND`. | غيابه لم يعد يمنع الصف |
+| طلب المعاينة والتأكيد | `parent_name` و`child_name` العلويان **ممنوعان**؛ الأسماء تُقبل فقط عبر `registration_names[]` (D-056). | متاح عبر القناة الصريحة فقط |
+| تسجيل الطفل (`RegisterChildAction`) | يطلب `child_name` + `parent_name` لتوليد الكود، و`parent_id` اختياري. | يعمل بدون حساب ولي أمر |
 | حساب ولي الأمر (`parents`) | لا يحتوي عمود اسم (`full_name` غير موجود)؛ الاسم — إن اعتُمد تخزينه — يكون في `users.name`. | P-04 معلّق |
 | توليد الكود (`ChildCodeGenerator`) | يرفض الاسم الذي لا يعطي حرفين `A-Z`، ولا يوجد Fallback يدوي. | P-03 معلّق |
 | إنشاء حساب ولي أمر | **لا توجد واجهة ولا Endpoint** لإنشاء أو ربط حساب ولي أمر. | P-01 / P-29 / P-32 معلّقة |
@@ -85,7 +103,8 @@ the registration workflow. **No alternative has been selected by the implementat
 
 ## 5. البدائل المتاحة
 
-> لا يُعد أي بديل «الأفضل» في هذا المستند. القرار للعميل، وقد يختار **مزيجًا** (مثل A + ب1).
+> **سجل تاريخي:** البدائل أدناه كُتبت قبل القرار. الاعتماد النهائي هو **D-056 + D-057** (§0)؛
+> لا يُعمل بأي بديل آخر.
 
 ### البديل A — إضافة حقل «اسم ولي الأمر» إلى ملف Excel
 
@@ -183,7 +202,7 @@ the registration workflow. **No alternative has been selected by the implementat
 
 ---
 
-## 7. الأسئلة المطلوب الإجابة عنها
+## 7. الأسئلة المطلوب الإجابة عنها (سجل تاريخي — أُجيب عنها بـ D-056/D-057 لأسئلة الاسم/الربط)
 
 1. **أي بديل (أو مزيج) تعتمده الإدارة؟** (A / B / C / D / E / F / G)
 2. **الربط:** هل كل صفوف الملف تنتمي إلى **نفس** حساب ولي الأمر، أم يُختار حساب لكل صف؟
@@ -200,19 +219,20 @@ the registration workflow. **No alternative has been selected by the implementat
 ## 8. ما لن تنفّذه جهة التنفيذ بدون قرار صريح
 
 - ❌ إنشاء حساب ولي أمر تلقائيًا أو استنتاجه من رقم الجوال.
-- ❌ تخزين اسم الطفل أو اسم ولي الأمر في أي جدول أو سجل أو استجابة.
-- ❌ إدخال أسماء عبر الطلب دون اعتماد استثناء خصوصية موثّق.
+- ❌ تخزين اسم الطفل أو اسم ولي الأمر في أي جدول أو سجل أو استجابة، أو في manifest جلسة الاستيراد.
+- ❌ قبول `child_name` / `parent_name` كحقول طلب علوية، أو قبول أي مفتاح غير `row/child_name/parent_name`.
 - ❌ اختراع حالات حدّية لكود الطفل أو Fallback يدوي غير معتمد.
 - ❌ إعادة فتح D-041 أو D-050 أو تعديل قاعدة الكود.
-- ❌ أي تغيير في قاعدة البيانات أو الـ Migrations أو العلاقات.
+- ❌ تغييرات إضافية في العلاقات أو الحذف؛ التغيير الهيكلي الوحيد المعتمد هو `children.parent_id` nullable (D-057).
+- ❌ بناء تدفّق إنشاء/تحقق/دعوة حساب ولي الأمر في هذه المرحلة.
 
 ---
 
 ## 9. المراجع
 
-- `docs/DECISIONS.md`: D-041 (كود الطفل)، D-044 (هوية ولي الأمر)، D-046 (العمر)، D-050 (الإقرارات الورقية).
+- `docs/DECISIONS.md`: D-041 (كود الطفل)، D-044 (هوية ولي الأمر)، D-046 (العمر)، D-050 (الإقرارات الورقية)، **D-056** (أسماء مؤقتة)، **D-057** (ربط اختياري).
 - `docs/PENDING_REQUIREMENTS.md`: P-01 (دخول ولي الأمر)، P-03 (حالات الكود)، P-04 (اسم ولي الأمر)، P-29/P-32.
-- `docs/EXCEL_IMPORT_MAPPING.md` §3.1 و§9: خريطة الحقول وقائمة الموانع.
-- `app/Import/WorkbookPreviewService.php`: `NAME_REQUIRED` و`PARENT_LINKAGE_REQUIRED`.
+- `docs/EXCEL_IMPORT_MAPPING.md` §3.1/§3.4/§7: خريطة الحقول، قناة الأسماء المؤقتة، وقواعد الأهلية.
+- `app/Import/WorkbookPreviewService.php`: `registration_names[]`، `NAME_UNCONFIRMABLE`، و`resolveParent` الاختياري.
 - `app/Support/ChildCodeGenerator.php`: صيغة الكود ورفض الأسماء غير الصالحة.
 - `app/Children/RegisterChildAction.php`: خطوات التسجيل الفعلية.

@@ -106,13 +106,18 @@ Full detail: `docs/EXCEL_IMPORT_MAPPING.md`.
 - Parent creation or phone-based matching: forbidden.
 - Digital consent acceptance: forbidden (D-050).
 
-### Real-workbook blocker
+### Real-workbook status update (2026-11-25)
 
-The delivered registration form has **no parent-name field**. Child-code generation requires
-a transient `parent_name` (D-041), while the import request deliberately prohibits
-client-supplied names. Registration rows from this workbook are therefore ineligible until
-an approved decision defines the parent-name source. This is recorded in
-`EXCEL_IMPORT_MAPPING.md` §9 and was not resolved by inventing a rule.
+The delivered registration form has **no parent-name field**. This was resolved by client
+decision **D-056**: authorized staff supply the transient English `child_name`/`parent_name`
+per registration row through the explicit `registration_names[]` channel. Names are used only
+for code generation, are never persisted/audited/logged/returned or retained in the session
+manifest, and must be re-supplied at confirmation. **D-057** additionally makes parent linkage
+optional (`parent_id = NULL` allowed). Neither decision changes D-041 (code format), D-044
+(no phone identity), or D-050 (paper consents).
+
+Registration rows are therefore no longer blocked on the name source or parent linkage. Other
+blockers (consent text/version, branch mapping, status/type vocabulary, timezone) remain.
 
 ---
 
@@ -242,9 +247,10 @@ No commit was amended, rebased, reset, or rewritten. The client workbook was not
 
 ## 12. Remaining blockers and known limitations
 
-1. **Parent name missing from the delivered registration form** — code generation cannot run
-   for import rows until an approved source/rule exists.
-2. **Parent linkage per row** — staff must select an existing parent; phone matching is forbidden.
+1. ~~**Parent name missing from the delivered registration form**~~ — resolved by **D-056**
+   (transient staff-supplied names via `registration_names[]`).
+2. ~~**Parent linkage per row**~~ — resolved by **D-057** (linkage optional; `parent_id = NULL`
+   allowed; existing-parent resolution still validated when supplied).
 3. **Consent evidence** — center-approved version/text and paper-consent confirmation must be
    supplied; no text is invented.
 4. **Branch mapping** — appointment rows require an explicit existing branch.
@@ -261,8 +267,9 @@ No commit was amended, rebased, reset, or rewritten. The client workbook was not
 
 ## 13. Recommended next atomic tasks
 
-1. Obtain client decisions for the parent-name source and parent linkage; then enable
-   registration-row eligibility.
+1. ~~Obtain client decisions for the parent-name source and parent linkage~~ — done in
+   **D-056/D-057**; implementation and tests are in `WorkbookPreviewService`,
+   `RegisterChildAction`, and the import/database suites.
 2. Obtain approved consent version/text and branch/status/timezone policies.
 3. Run a real-data import in a safe environment once a filled workbook and decisions exist.
 4. Decide whether an import UI is required; if yes, choose the frontend architecture first.
@@ -306,3 +313,55 @@ implemented or assumed.
 
 Remaining blockers are unchanged from §12, with parent linkage and parent-name source still the
 first two.
+
+---
+
+## 15. Continuation (2026-11-25) — D-056/D-057 implementation
+
+The client approved both decisions, so the previously safe-only stance was replaced with an
+implemented, tested change.
+
+### 15.1 Schema
+
+- New forward-only migration `2026_11_25_000001_make_children_parent_id_nullable.php`:
+  `ALTER TABLE children ALTER COLUMN parent_id DROP NOT NULL`.
+- The `children.parent_id` FK and its `RESTRICT` delete behaviour are unchanged.
+- `down()` refuses to restore `NOT NULL` while unlinked children exist.
+- Existing rows are untouched; no historical migration was edited.
+
+### 15.2 Registration
+
+- `RegisterChildRequest.parent_id` is `sometimes|nullable|uuid` + exists (non-deleted).
+- `RegisterChildAction` resolves the parent only when supplied; otherwise stores `NULL`.
+- No parent account is ever created implicitly.
+- D-041 code generation, consent rules (D-050), and audit redaction are unchanged.
+
+### 15.3 Import
+
+- Preview and confirm accept `registration_names: [{row, child_name, parent_name}]`;
+  the `registration_names.*` shape allows exactly those three keys.
+- `row` must be a distinct integer that exists in the registration sheet; otherwise
+  `422 IMPORT_NAME_ROW_UNKNOWN` and the session is deleted.
+- Supplied names override workbook values; workbook values are the fallback.
+- Names are normalized/validated before `nextval`; invalid names mark the row
+  `NAME_UNCONFIRMABLE` without consuming a sequence value.
+- `PARENT_LINKAGE_REQUIRED` was removed; a missing `parent_id` is no longer an error.
+- Names are never written to the session manifest and must be re-supplied at confirm.
+- Top-level `child_name`/`parent_name` remain prohibited.
+
+### 15.4 Tests added/updated
+
+| Area | Coverage |
+|---|---|
+| Database | migration count/last-migration, unlinked child, linked-parent hard delete still `RESTRICT` |
+| Direct registration | unlinked child, omitted `parent_id`, declined-parent errors unchanged |
+| Preview | unlinked import with transient names, unknown name row, no sequence consumption on invalid names |
+| Execution | unlinked import, override precedence, re-supply requirement |
+| Privacy | `PrivacyScanner` checks DB, audit, logs, session manifest, and cleanup for transient names |
+| Schema scenarios | 16b unlinked child, 16c FK `RESTRICT` preserved |
+
+### 15.5 Residual blockers
+
+Unchanged: approved consent version/text, branch mapping, appointment status/type vocabulary,
+timezone policy, child-level duplicate identity, inquiry/service-type mapping, permission to
+import historical records, and the import UI (with staff authentication still absent).

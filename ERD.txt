@@ -45,7 +45,6 @@ Table role_permissions {
 Table parents {
   id uuid [pk]
   user_id uuid [unique]
-  full_name varchar [null]
   created_at timestamp
   updated_at timestamp
   deleted_at timestamp [null]
@@ -54,7 +53,6 @@ Table parents {
 Table specialists {
   id uuid [pk]
   user_id uuid [unique]
-  full_name varchar
   created_at timestamp
   updated_at timestamp
   deleted_at timestamp [null]
@@ -77,12 +75,14 @@ Table knowledge_sources {
 
 Table children {
   id uuid [pk]
-  parent_id uuid
+  parent_id uuid [null]
   child_code varchar [unique]
   sequence_number bigint [unique]
-  age integer
+  age smallint
+  age_recorded_at date
   nationality varchar
   neighborhood varchar
+  initial_problem text
   knowledge_source_id uuid [null]
   identity_verified boolean [default: false]
   created_at timestamp
@@ -94,8 +94,9 @@ Table cases {
   id uuid [pk]
   child_id uuid
   branch_id uuid
-  specialist_id uuid
-  initial_problem text
+  specialist_id uuid [null]
+  assigned_at timestamp [null]
+  assigned_by_user_id uuid [null]
   status varchar [null]
   created_at timestamp
   updated_at timestamp

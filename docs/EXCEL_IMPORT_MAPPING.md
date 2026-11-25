@@ -1,7 +1,7 @@
 # Excel Workbook → Domain Mapping (Gate D, D2.12)
 
-Status: **workbook received, inspected, and mapped; import execution remains blocked by client decisions**
-Last updated: 2026-11-23 (real-workbook inspection)
+Status: **workbook received, inspected, and mapped; parent linkage and transient names resolved (D-056/D-057); import execution still blocked by remaining client decisions**
+Last updated: 2026-11-25 (D-056 transient names, D-057 optional parent linkage)
 
 ---
 
@@ -44,7 +44,7 @@ hard-coded in application code. The configuration seam is documented in §5.
 |---|---|
 | **A — Directly supported** | Maps to an existing column with no business-rule change. |
 | **B — Requires transformation** | Maps to an existing column after normalization/parsing (digits, dates, lookup resolution). |
-| **C — Requires existing parent matching** | Needs an existing `parents.id`; phone alone is **not** an identity key (D-044). |
+| **C — Requires an existing linked record** | Needs an existing id supplied by staff (for example `parents.id`, `children.id`, `branches.id`). Phone alone is **not** an identity key (D-044). Parent linkage is optional (D-057) but, when supplied, must reference an existing non-deleted parent. |
 | **D — Not represented in the current domain** | No approved column/entity. Must not be forced into an unrelated column. |
 | **E — Requires client approval** | Mapping exists or could exist, but the value policy/legal wording/branch rules are not approved. |
 
@@ -69,7 +69,7 @@ treated as the same label. Values are never echoed in diagnostics.
 | `عمر الطفل` | `age` | `children.age` | B | Supported | Integer 0–120; `age_recorded_at` defaults to the import date. |
 | `الجنسية` | `nationality` | `children.nationality` | A/B | Supported | Trimmed/normalized; no nationality catalogue is invented. |
 | `نوع الاستفسار الخدمة` | `inquiry_type` | **none** | D/E | Unsupported | No approved column. A non-empty value makes the row ineligible until a decision is made. |
-| `جوال الأب ولي الأمر` | `phone` | `users.mobile` via parent | C/E | **Blocked for auto-import** | Phone is not an identity key (D-044). Staff must select an existing `parent_id`. |
+| `جوال الأب ولي الأمر` | `phone` | `users.mobile` via parent | C/E | **Blocked for auto-import** | Phone is not an identity key (D-044). Parent linkage is optional (D-057); when staff link one, they select an existing `parent_id`. |
 | `رقم جوال الأم` | `mother_phone` | **none** | D | Excluded | No second-contact model is approved. |
 | `المدينة الحي السكني` | `neighborhood` | `children.neighborhood` | B | Supported | Single free-text column. City vs district distinction is not stored separately. |
 | `مسجل الداتا الاستقبال` | `data_registrar` | `audit_logs.user_id` | C/E | Excluded | The actor is the authenticated staff user; no user is created or inferred from a name. |
@@ -80,7 +80,7 @@ treated as the same label. Values are never echoed in diagnostics.
 | `اليوم المحجوز` | `appointment_day` | `appointments` | D/E | Unsupported on registration | Appointment data must come from the appointments sheet. |
 | `تاريخ الموعد` | `appointment_date` | `appointments.appointment_date` | B/E | Unsupported on registration | The appointments sheet is the single appointment source. |
 | `ساعة الموعد` | `appointment_time` | `appointments.appointment_date` time | B/E | Unsupported on registration | Same as above. |
-| *(no label in the delivered workbook)* | `parent_name` | **none** (request-only) | E | **Blocked** | Code generation requires a transient `parent_name`. The delivered form has no parent-name field, and the import request deliberately prohibits client-supplied names. See §9 and `docs/CLIENT_DECISIONS_EXCEL_IMPORT.md`. |
+| *(no label in the delivered workbook)* | `parent_name` | **none** (request-only) | B | Supported (transient, D-056) | Code generation requires a transient `parent_name`. Because the delivered form has no parent-name field, staff supply it per registration row through the explicit `registration_names[]` channel, merged over any workbook value. Never persisted. See §3.4. |
 | Consent fields | — | `child_consents` | E | **Requires approved input** | Paper consents are mandatory. Staff must supply the approved `consent_version` + `consent_text_snapshot`, confirm the paper consents, and select the required consent types. No legal text is invented. |
 
 ### 3.2 `حجز_ومتابعة_المواعيد` — appointment / follow-up table
@@ -125,6 +125,42 @@ but is never parsed into domain rows, never stored, and never turned into an app
 Only the assessment appointment record behind a receipt may be imported, and only through
 the appointment path in §3.2.
 
+### 3.4 Transient code-generation names (D-056)
+
+The child code is derived only from the transient English names:
+`first2(child_name) + first2(parent_name) + nextval(child_code_sequence)` (D-041, unchanged).
+
+The delivered form has a child-name column but **no parent-name column**, and the child-name
+cell is blank in the template. Staff therefore supply both names explicitly for each
+registration row that needs them:
+
+```json
+"registration_names": [
+  { "row": 8, "child_name": "Noura", "parent_name": "Fahad" }
+]
+```
+
+Binding rules:
+
+- `row` is the **registration-sheet row number** (not the workbook's `م` index), must be
+  distinct, and must exist in the registration sheet; an unknown row fails the whole request
+  with the neutral code `IMPORT_NAME_ROW_UNKNOWN`.
+- Supplied names **override** any workbook value for the same row; workbook values are the
+  fallback when no entry is supplied.
+- Names are validated by `EnglishNameNormalizer` before any sequence value is consumed.
+  An unconfirmable name marks the row ineligible (`NAME_UNCONFIRMABLE`) without allocating a
+  code, so no sequence value is wasted.
+- Names are **never** persisted, audited, logged, previewed, echoed in errors, or written to
+  the import-session manifest. They exist only in memory.
+- Confirmation re-parses the workbook and must receive `registration_names[]` again. Omitting
+  it for a row that depends on supplied names makes that row ineligible
+  (`IMPORT_ROWS_INELIGIBLE`) and the session is deleted.
+- Top-level `child_name` / `parent_name` keys remain **prohibited**; the only channel is
+  `registration_names[]`.
+
+The name field values are limited to `row`, `child_name`, and `parent_name`; any extra key is
+rejected so personal data cannot be smuggled through the request.
+
 ---
 
 ## 4. Mandatory handling summary
@@ -132,12 +168,12 @@ the appointment path in §3.2.
 | Required field | Handling |
 |---|---|
 | **Child name** | Request-only; transient code derivation. Never persisted/audited/logged/previewed/returned. |
-| **Parent name** | **Missing from the delivered workbook.** Request-only when the direct registration API is used. Import is blocked until an approved source/decision exists (§8). |
+| **Parent name** | **Absent from the delivered workbook.** Supplied transiently per row via `registration_names[]` (D-056); used only for code derivation. |
 | **Child code** | Ignored as input. Generated by `ChildCodeGenerator` only. Excel `BN-001`-style codes are never reused. |
 | **Identity/document number** | Not stored. Only the `identity_verified` boolean is supported. |
 | **Age** | Imported as integer + `age_recorded_at`; DOB conversion requires approval. |
 | **Nationality** | Direct field, normalized. |
-| **Father/guardian phone** | Never an identity key; requires an existing parent selected by staff. |
+| **Father/guardian phone** | Never an identity key; an existing parent may optionally be linked by staff (D-057). |
 | **Mother phone** | No column; excluded. |
 | **City/district** | Only `children.neighborhood`; the workbook provides one combined value. |
 | **Inquiry/service type** | No approved column; unsupported and blocks the row when present. |
@@ -211,13 +247,15 @@ vertical label/value form, and reports `HEADER_NOT_FOUND` without printing cell 
 A row is **eligible** only when all of the following are true:
 
 1. A sheet/row maps to one supported registration or assessment-appointment record.
-2. An **existing** `parents.id` is explicitly supplied (no phone matching, no parent creation).
+2. Parent linkage is **optional** (D-057). If an `parents.id` is supplied it must reference an
+   existing, non-deleted parent; no phone matching and no parent creation.
 3. The three required paper consents are supplied with center-approved
    `consent_version` + `consent_text_snapshot` and a non-future `accepted_at`
    (no invented text; no digital acceptance).
 4. Parsed age/nationality/neighborhood/initial_problem pass existing validation.
-5. The child/parent names needed for code generation are available transiently and
-   produce the approved two-letter initials.
+5. The child/parent names needed for code generation are available transiently — either from
+   the workbook or from `registration_names[]` (D-056) — and produce the approved two-letter
+   initials without consuming a sequence value on failure.
 6. For appointments: an existing child, existing branch, valid datetime, assessment-only,
    and no unsupported status/type value.
 7. No duplicate import submission for the same confirmed import session.
@@ -261,20 +299,18 @@ The importer must not:
 
 ## 9. Open client decisions and blockers
 
-> The parent-name / parent-linkage decision is prepared for the client in
-> `docs/CLIENT_DECISIONS_EXCEL_IMPORT.md` (alternatives A–G, no option selected).
-> The import UI assessment is in `docs/IMPORT_UI_TECHNICAL_PROPOSAL.md` (proposal only).
+> The former parent-name / parent-linkage blocker is now resolved by **D-056** (transient
+> staff-supplied names) and **D-057** (optional parent linkage). The import UI assessment is
+> in `docs/IMPORT_UI_TECHNICAL_PROPOSAL.md` (proposal only, not approved).
 
 | # | Decision / blocker | Blocks |
 |---|---|---|
-| 1 | **Parent name is absent from the delivered workbook.** Decide whether staff supply it transiently, or whether the linked parent account's stored name may be used for code generation (P-04). | Every registration row |
-| 2 | Parent linkage per row (which existing parent) | Every registration row |
-| 3 | Approved consent version + text snapshot + confirmation that paper consents exist | Every registration row |
-| 4 | Branch label → existing branch mapping | Appointment rows |
-| 5 | Approved appointment/case status vocabulary | Status import |
-| 6 | City/district vs neighborhood meaning | Neighborhood mapping |
-| 7 | Assessment appointment timezone | Appointment datetime |
-| 8 | Child-level duplicate identity rule (if any) | Business duplicate prevention |
-| 9 | Whether inquiry/service type maps to `initial_problem` or is dropped | Service-type field |
-| 10 | Permission to import historical records at all, given paper-consent evidence | Full execution |
-| 11 | Whether the delivered template's registration date/time fields should ever be used instead of the appointments sheet | Appointment source policy |
+| 1 | Approved consent version + text snapshot + confirmation that paper consents exist | Every registration row |
+| 2 | Branch label → existing branch mapping | Appointment rows |
+| 3 | Approved appointment/case status vocabulary | Status import |
+| 4 | City/district vs neighborhood meaning | Neighborhood mapping |
+| 5 | Assessment appointment timezone | Appointment datetime |
+| 6 | Child-level duplicate identity rule (if any) | Business duplicate prevention |
+| 7 | Whether inquiry/service type maps to `initial_problem` or is dropped | Service-type field |
+| 8 | Permission to import historical records at all, given paper-consent evidence | Full execution |
+| 9 | Whether the delivered template's registration date/time fields should ever be used instead of the appointments sheet | Appointment source policy |

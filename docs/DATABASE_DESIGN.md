@@ -29,6 +29,11 @@
 > · **D-048** (P-21 «التقييم النهائي» خارج V1) · **D-049** (P-22 «ملاحظات الجلسة الأولى» خارج V1).
 > هذه القرارات **توثّق الوضع الحالي للـ Schema** ولا تضيف/تحذف أي عمود أو جدول.
 
+> **تغيير هيكلي (2026-11-25، D-056/D-057):** أصبح `children.parent_id` **nullable**
+> (طفل بلا حساب ولي أمر مرتبط). الـ FK وسلوك `RESTRICT` محفوظان كما هما؛ التغيير الوحيد
+> هو إزالة `NOT NULL` عبر migration تقدمية جديدة. كما أصبحت أسماء الطفل/ولي الأمر تُقدَّم
+> مؤقتًا لتوليد الكود فقط (D-056) دون أي عمود أو تخزين جديد.
+
 ### ملخص التغييرات v3 → v4
 
 | # | v3 | v4 |
@@ -139,7 +144,7 @@
 | roles → permissions | N:M | `role_permissions` | CASCADE | الصلاحيات الافتراضية. |
 | users → parents | 1:1 | `parents.user_id` | CASCADE | بروفايل ولي الأمر؛ soft delete على `users`/`parents`. |
 | users → specialists | 1:1 | `specialists.user_id` | CASCADE | بروفايل الأخصائي؛ soft delete على `users`/`specialists`. |
-| parents → children | 1:N | `children.parent_id` | RESTRICT | ولي أمر بعدة أطفال. |
+| parents → children | 1:N | `children.parent_id` | RESTRICT | ولي أمر بعدة أطفال. **nullable (D-057):** قد يُسجَّل الطفل قبل وجود الحساب. |
 | knowledge_sources → children | 1:N | `children.knowledge_source_id` | RESTRICT | nullable. |
 | children → cases | 1:N | `cases.child_id` | RESTRICT | حالات متعددة. |
 | branches → cases | 1:N | `cases.branch_id` | RESTRICT | حالات في فروع مختلفة. |
@@ -185,8 +190,10 @@
   أن `goals.specialist_id` عضو فيه.
 - **المصادقة غير محسومة:** وجود `email` و`mobile` معًا في `users` لا يعني اعتماد أيهما للدخول.
   كل دور له identifier واحد على الأقل تطبيقيًا، لكن تحديده معلّق (P-01/P-32).
-- **ولي الأمر:** `parents.user_id` unique + `children.parent_id` NOT NULL يضمنان أن
-  الحساب الواحد يملك عدة أطفال، ولا يُنشأ بروفايل ولي أمر مكرر لنفس المستخدم (D-033).
+- **ولي الأمر:** `parents.user_id` unique يضمن بروفايل ولي أمر واحد لكل مستخدم، و`children.parent_id`
+  يربط الحساب الواحد بعدة أطفال. منذ **D-057** أصبح `children.parent_id` **nullable**:
+  يمكن تسجيل الطفل قبل إنشاء حساب ولي الأمر، ويُربط لاحقًا (الدعم على مستوى الـ Schema فقط،
+  دون endpoint حالي). لا يُنشأ بروفايل ولي أمر مكرر لنفس المستخدم (D-033).
 
 ---
 
@@ -262,7 +269,7 @@ PK (`user_id`, `permission_id`) · index على `permission_id`.
 #### `parents`
 `user_id` uuid unique → users.id CASCADE · `created_at`/`updated_at`/`deleted_at` timestamptz.
 **لا `full_name`** — الاسم (إن اعتُمد تخزينه) في `users.name` (P-04).
-- الحساب الواحد يدير عدة أطفال؛ `children.parent_id` هو الرابط.
+- الحساب الواحد يدير عدة أطفال؛ `children.parent_id` هو الرابط (nullable وفق D-057).
 - ممنوع إنشاء أكثر من بروفايل ولي أمر لنفس `user_id` (unique).
 
 #### `specialists`
@@ -285,7 +292,7 @@ Partial unique: `(name) WHERE deleted_at IS NULL`.
 | Column | Type | Constraints |
 |---|---|---|
 | id | uuid | PK |
-| parent_id | uuid | NOT NULL → parents.id RESTRICT |
+| parent_id | uuid | **nullable** → parents.id RESTRICT (D-057) |
 | child_code | varchar(20) | NOT NULL unique · CHECK `^[A-Z]{4}[0-9]+$` |
 | sequence_number | bigint | NOT NULL unique (global) |
 | age | smallint | NOT NULL · CHECK 0..120 |
@@ -304,8 +311,10 @@ Indexes: `(parent_id)`, `(knowledge_source_id)`.
 > **لا يُضاف `date_of_birth`** ولا أي عمود مشتق/مرتبط به في V1. `age_recorded_at` يثبّت وقت تسجيل العمر.
 > اسم ولي الأمر يبقى ضمن **P-04 (Parent Name)** ولم يُحسم بهذا القرار.
 
-> **قاعدة ولي الأمر:** التسجيل يقبل `parent_id` لحساب قائم أو ينشئ/يعيد استخدام حساب واحد
-> حسب identifier مؤكد. ممنوع إنشاء حساب ولي أمر مكرر لنفس الشخص. مفتاح المطابقة
+> **قاعدة ولي الأمر (D-033/D-044/D-057):** التسجيل يقبل `parent_id` **اختياريًا**. عند تمريره
+> يجب أن يشير إلى حساب ولي أمر قائم غير محذوف؛ وعند غيابه يُنشأ الطفل بـ `parent_id = NULL`
+> دون إنشاء حساب ولي أمر تلقائيًا. ربط ولي أمر قائم بطفل أو أكثر مدعوم على مستوى الـ Schema
+> فقط (RESTRICT محفوظ)، ولا يوجد endpoint للربط في هذه المرحلة. مفتاح المطابقة
 > (email/mobile/غير ذلك) معلّق P-01/P-32؛ **رقم الجوال وحده ليس المفتاح المعتمد** (D-044)،
 > وعند التعارض يُرجع 422 ولا يُنشأ تكرار (D-033).
 
@@ -744,12 +753,14 @@ child_code = first2(A-Z from child_name) . first2(A-Z from parent_name) . nextva
 ولا يُنفَّذ الـ endpoint قبل اعتماد P-03.
 
 **مصدر اسم ولي الأمر:** إن كان الحساب موجودًا، يُستخدم `users.name` فقط إذا اعتُمد تخزينه (P-04)؛
-وإلا يُرسَل `parent_name` في الطلب ويُستخدم لتوليد الكود ثم يُهمَل. لا يُفترض أي منهما.
+وإلا يُرسَل `parent_name` في طلب التسجيل المباشر ويُستخدم لتوليد الكود ثم يُهمَل. في مسار الاستيراد
+يُقدَّم الاسم والطفل معًا عبر `registration_names[]` المرتبطة بصف التسجيل (D-056). لا يُفترض أي منهما.
 
 ### 9.4 الخصوصية
 
 - `child_name` حقل Request فقط — **لا يوجد عمود له في أي جدول**.
-- `parent_name` يُستخدم لتوليد الكود؛ مصدره وتخزينه معلّق P-04.
+- `parent_name` يُستخدم لتوليد الكود؛ مصدره وتخزينه معلّق P-04، ويُقدَّم مؤقتًا في الاستيراد عبر
+  `registration_names[]` (D-056) دون حفظه في manifest الجلسة.
 - مستثنيان من `$fillable` والـ audit والـ logs والـ exception payloads ورسائل أخطاء الـ Validation.
 - ممنوع تسجيل Request payload كاملًا في أي log/queue/audit.
 - اختبار إلزامي: بعد التسجيل، `SELECT` على كل الجداول + `audit_logs` + ملفات الـ log
@@ -824,6 +835,7 @@ POST /children  (transaction)
 | 16 | `appointments` | 4, 5 |
 | 17 | `notifications` | 2 |
 | 18 | `audit_logs` + Trigger `audit_logs_immutable` | 2 |
+| 19 | `ALTER children.parent_id DROP NOT NULL` (D-057) | 5 |
 
 > **بوابة:** لا يُنفَّذ أي migration قبل اعتماد الوثيقة (Gate A)، ثم تجهيز البيئة (Gate B)،
 > ثم إنشاء Laravel، ثم اعتماد الـ Schema (Gate C). هذا الترتيب ملزم حتى لو بدت بعض الجداول مستقلة.
@@ -852,7 +864,7 @@ POST /children  (transaction)
 `roles.level 0..100` · `cases` assignment consistency.
 
 ### 12.3 NOT NULL الحاكمة
-`users.role_id` · `users.password` · `children.parent_id` · `children.child_code` ·
+`users.role_id` · `users.password` · `children.child_code` ·
 `children.sequence_number` · `children.initial_problem` · `cases.child_id/branch_id` ·
 `reports.case_id/specialist_id/session_date/file_*` · `child_consents.accepted_at` ·
 `child_consents.recorded_by_user_id`.
@@ -871,7 +883,7 @@ POST /children  (transaction)
 | users | `(role_id, is_active)` | قوائم المستخدمين بالدور. |
 | users | `(created_by_user_id)` | تتبع المنشئ. |
 | user_permissions | `(permission_id)` | reverse lookup. |
-| children | `(parent_id)` | أطفال ولي الأمر. |
+| children | `(parent_id)` | أطفال ولي الأمر (index يبقى صالحًا مع القيم NULL). |
 | cases | `(child_id)` | حالات الطفل. |
 | cases | `(branch_id)` | تقارير الفرع. |
 | cases | `(specialist_id, status)` | لوحة الأخصائي. |
@@ -963,6 +975,8 @@ POST /children  (transaction)
 14. تقرير لهدف في Case آخر → 422.
 15. طفل بدون الإقرارات الثلاثة → 422 + لا صفوف في `children`.
 16. تسجيل طفل ثانٍ لنفس ولي الأمر → نفس `parent_id`، ولا `users`/`parents` جديد.
+16b. تسجيل طفل **بدون** ولي أمر → `parent_id = NULL`، مع الإقرارات الثلاثة، دون إنشاء `parents`/`users`.
+16c. حذف ولي أمر حذفًا نهائيًا وله طفل مرتبط → DB exception (`RESTRICT`) حتى مع nullable.
 17. محاولة إنشاء ولي أمر مكرر بنفس identifier → 422.
 18. `child_name` غير موجود في أي جدول/`audit_logs`/ملفات الـ log.
 19. `child_code` لا يطابق `^[A-Z]{4}[0-9]+$` → DB exception.
