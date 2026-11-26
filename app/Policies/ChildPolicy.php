@@ -6,14 +6,19 @@ use App\Models\Child;
 use App\Models\User;
 
 /**
- * Child registration is permission-based.
+ * Child registration and admin read access are permission-based.
  *
- * D2.5 only needs the create ability. The rest of the child/case access
- * matrix (view/show scopes, IDOR behaviour) is a later Gate D task and is
- * deliberately not implemented here.
+ * T-3.10 implements the admin scope only (`children.view_all`). The parent
+ * scope (`children.view_own`) and the specialist/assigned-case scope stay
+ * unused until their decisions/authentication are approved (P-01/P-32).
  */
 final class ChildPolicy extends BasePolicy
 {
+    public function viewAny(User $actor): bool
+    {
+        return $this->allows($actor, 'children.view_all');
+    }
+
     public function create(User $actor): bool
     {
         return $this->allows($actor, 'children.create');

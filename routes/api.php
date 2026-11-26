@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\CreateSpecialistController;
 use App\Http\Controllers\Api\V1\DeactivateUserController;
 use App\Http\Controllers\Api\V1\DeleteBranchController;
 use App\Http\Controllers\Api\V1\ListBranchesController;
+use App\Http\Controllers\Api\V1\ListChildrenController;
 use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\V1\PreviewWorkbookImportController;
 use App\Http\Controllers\Api\V1\ReactivateUserController;
 use App\Http\Controllers\Api\V1\RegisterChildController;
 use App\Http\Controllers\Api\V1\ShowBranchController;
+use App\Http\Controllers\Api\V1\ShowChildController;
 use App\Http\Controllers\Api\V1\ShowKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
 use App\Http\Controllers\Api\V1\UpdateKnowledgeSourceController;
@@ -98,6 +100,15 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:update,knowledgeSource')
         ->patch('/knowledge-sources/{knowledgeSource}', UpdateKnowledgeSourceController::class);
+
+    // Children: admin read scope only (T-3.10). The parent scope
+    // (`children.view_own`) stays unused until parent authentication is
+    // approved (P-01/P-32).
+    Route::middleware('can:viewAny,'.Child::class)
+        ->get('/children', ListChildrenController::class);
+
+    Route::middleware('can:view,child')
+        ->get('/children/{child}', ShowChildController::class);
 
     // Children: registration optionally against an existing parent account
     // (D-057 allows no parent). Identity is never derived from a phone number
