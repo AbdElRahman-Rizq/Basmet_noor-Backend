@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\ConfirmWorkbookImportController;
 use App\Http\Controllers\Api\V1\CreateBranchController;
+use App\Http\Controllers\Api\V1\CreateCaseController;
 use App\Http\Controllers\Api\V1\CreateCoAdminController;
 use App\Http\Controllers\Api\V1\CreateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\CreateSpecialistController;
@@ -24,6 +25,7 @@ use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\Branch;
+use App\Models\CaseFile;
 use App\Models\Child;
 use App\Models\KnowledgeSource;
 use App\Models\User;
@@ -115,6 +117,11 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
     // and the child/parent names are request-only.
     Route::middleware('can:create,'.Child::class)
         ->post('/children', RegisterChildController::class);
+
+    // Cases: administrative creation only (T-3.12). The case is always
+    // unassigned; assignment and status workflows are separate tasks (D-024).
+    Route::middleware('can:create,'.CaseFile::class)
+        ->post('/cases', CreateCaseController::class);
 
     // Workbook imports: preview only. The workbook is stored privately and is
     // never turned into domain data without a separate explicit confirmation.

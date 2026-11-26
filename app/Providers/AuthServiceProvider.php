@@ -3,10 +3,12 @@
 namespace App\Providers;
 
 use App\Models\Branch;
+use App\Models\CaseFile;
 use App\Models\Child;
 use App\Models\KnowledgeSource;
 use App\Models\User;
 use App\Policies\BranchPolicy;
+use App\Policies\CaseFilePolicy;
 use App\Policies\ChildPolicy;
 use App\Policies\KnowledgeSourcePolicy;
 use App\Policies\UserPolicy;
@@ -25,6 +27,7 @@ class AuthServiceProvider extends ServiceProvider
     {
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Branch::class, BranchPolicy::class);
+        Gate::policy(CaseFile::class, CaseFilePolicy::class);
         Gate::policy(Child::class, ChildPolicy::class);
         Gate::policy(KnowledgeSource::class, KnowledgeSourcePolicy::class);
 
