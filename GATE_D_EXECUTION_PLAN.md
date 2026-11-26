@@ -1,7 +1,7 @@
 # Gate D — Execution Plan
 
-**Project:** Basmat Nour · **Baseline:** `1e8fbd3` (Gate C, unchanged)
-**Date:** 2026-11-17 · **Status:** planning only — no Gate D code has been written.
+**Project:** Basmat Nour · **Baseline (historical):** `1e8fbd3` (Gate C)
+**Date:** 2026-11-17 · **Status (2026-11-26):** Gate D is in progress — D2.5/D2.6 and D2.12–D2.17 are implemented and tested; remaining Gate D tasks are open. §1 below is the historical Gate C record and remains unchanged.
 
 ---
 
@@ -105,10 +105,10 @@ Legend: ✅ ready now · 🔶 ready with a documented temporary default · ⛔ b
 | **D2.7** | T-3.10 | Children list/show scopes | Parent sees own only (404 otherwise); admin sees all; specialist sees only assigned cases | D2.5 |
 | **D2.8** | T-3.12 | Case create/update (admin) | Assignment triple stays consistent; case can be created unassigned; no status workflow | D2.5 |
 | **D2.9** | T-3.14 | `requireAssigned()` gate | 5 tests: plan · goal · progress · report · homework reject when `cases.specialist_id` is null | D2.8 |
-| **D2.10** | T-3.13 | `AssignSpecialistAction` + audit | ✅ **P-13 resolved (D-054)**. SUPER_ADMIN + CO_ADMIN authorized; target must be active SPECIALIST; grant `cases.assign_specialist` to CO_ADMIN defaults + update SeedersTest; audit | D0.3, D2.8 |
+| **D2.10** | T-3.13 | `AssignSpecialistAction` + audit | ✅ **P-13 resolved (D-054)**. SUPER_ADMIN + CO_ADMIN authorized; target must be active SPECIALIST; CO_ADMIN default already granted (D-054, covered by `SeedersTest`); audit | D0.3, D2.8 |
 | **D2.11** | T-3.15 | Child/Case policies + IDOR | 404/403 matrix for parent/specialist/CO_ADMIN/SUPER_ADMIN | D2.7, D2.9 |
 
-**Critical note:** P-13 is resolved (D-054), so **D2.10 is unblocked**. Case assignment still requires the approved `cases.assign_specialist` default for CO_ADMIN before the clinical flow can start.
+**Critical note:** P-13 is resolved (D-054), so **D2.10 is unblocked**. The CO_ADMIN default (`cases.assign_specialist`) is already in place and covered by `SeedersTest`.
 
 ### Wave 3 — Initial assessment (✅; question/scale **content** remains P-10/P-09)
 
@@ -188,7 +188,7 @@ D1.x ──► D2.5 child registration ──► D2.8 case ──► [D2.10 assi
 
 **Hard dependencies on decisions:**
 - **P-32** → production login (**T-2.1**). Nothing else blocks Wave 0.
-- **P-13** is resolved by **D-054**; case assignment (**D2.10**) is unblocked subject to its CO_ADMIN default grant.
+- **P-13** is resolved by **D-054**; case assignment (**D2.10**) is unblocked and the CO_ADMIN default is already granted and tested.
 - **P-01/P-29** → V1-B parent app only.
 - **P-07/P-16/P-02** → optional/deferred features, not V1-A.
 
@@ -221,7 +221,7 @@ Acceptance checklist:
 4. `php artisan test` + `./vendor/bin/pint` green.
 5. One commit: `Gate D: T-2.0 Sanctum personal access tokens`.
 
-**P-13 is resolved by D-054.** D2.10 (case assignment) is unblocked and must add the CO_ADMIN default before the clinical flow can start.
+**P-13 is resolved by D-054.** D2.10 (case assignment) is unblocked; the CO_ADMIN default is already in place (D-054, `SeedersTest`).
 
 ---
 

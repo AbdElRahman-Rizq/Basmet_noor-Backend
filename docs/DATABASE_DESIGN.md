@@ -581,12 +581,12 @@ effective(user):
 
 - **SUPER_ADMIN:** تجاوز كامل (تُسجَّل كل الصلاحيات للعرض فقط).
 - **CO_ADMIN:** مجموعة محافظة قابلة للتعديل فرديًا:
-  `children.*`, `parents.*`, `cases.view_all/create/update` (بدون `cases.assign_specialist` افتراضيًا — P-13),
+  `children.*`, `parents.*`, `cases.view_all/create/update/assign_specialist` (D-054),
   `assessments.view_all/create/update/manage_*`, `consents.view` (بدون `consents.record` افتراضيًا — P-12),
   `plans.*`, `goals.*`, `reports.view_all`, `homework.view`, `appointments.*`, `notifications.view`,
   `specialists.view/manage` (إنشاء/تعديل حسابات SPECIALIST فقط، وليس `users.*`).
   **لا يملك:** `admins.manage`, `permissions.manage`, `users.*` الإدارية, `audit_logs.view`,
-  `reports.hide_from_parent`, و`consents.record`/`cases.assign_specialist` قبل P-12/P-13.
+  `reports.hide_from_parent`, و`consents.record` قبل P-12.
 - **SPECIALIST:** `cases.view_assigned`, `assessments.view_assigned`, `plans.view`,
   `goals.record_progress`, `reports.view_assigned/create/download`,
   `homework.view/create/update`, `appointments.view`, `notifications.view`.
@@ -625,14 +625,14 @@ effective(user):
   - يتحقق أن المستخدم الهدف دوره SPECIALIST و`is_active = true`.
   - يضبط `specialist_id`, `assigned_at = now()`, `assigned_by_user_id = actor`.
   - يسجّل audit (`case.assigned`) بالقيم القديمة/الجديدة.
-- **مَن يملك `cases.assign_specialist` غير محسوم (P-13).** الافتراضي المؤقت: SUPER_ADMIN فقط؛
-  CO_ADMIN لا يملكها افتراضيًا، لكن SUPER_ADMIN قد يمنحها فرديًا بعد القرار.
+- **مَن يملك `cases.assign_specialist` محسوم (D-054):** SUPER_ADMIN (تجاوز كامل) وCO_ADMIN
+  (ممنوحة افتراضيًا في Seeder)؛ التفويض الفردي يبقى عبر نفس الصلاحية. إعادة الإسناد ما زالت غير محسومة.
 - `Case::requireAssigned()` أو `EnsureCaseIsAssigned` Action تُستدعى في كل Action علاجي.
-- إعادة الإسناد (Reassignment): **غير محسومة** (P-13):
+- إعادة الإسناد (Reassignment): **غير محسومة** (خارج D-054 — لا تُنفَّذ في D2.10):
   - هل تُسمح؟ مَن يملكها؟
   - هل تُنقل الخطط والتقارير السابقة؟ (التقارير تحتفظ بـ `specialist_id` القديم — لا تتغير.)
   - هل يُمنع الأخصائي القديم من الوصول فورًا؟
-- **`plan_specialists` لا يمنح وصولًا للـ Case.** أي أخصائي غير مسند لا يرى الحالة حتى P-13.
+- **`plan_specialists` لا يمنح وصولًا للـ Case.** أي أخصائي غير مسند لا يرى الحالة حتى يتم إسناده (D-024).
 - الحالات غير النهائية لا تُستخدم كبوابة (لأن قيمها غير معتمدة).
 
 ---

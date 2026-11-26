@@ -195,7 +195,8 @@ it('registers a child without a linked parent account', function () {
         ->and($child->child_code)->toStartWith('MUAL')
         ->and(DB::table('child_consents')->count())->toBe(3)
         ->and(DB::table('child_consents')->whereNull('accepted_by_user_id')->count())->toBe(3)
-        ->and(DB::table('child_consents')->where('recorded_by_user_id', $actor->id)->count())->toBe(3);
+        ->and(DB::table('child_consents')->where('recorded_by_user_id', $actor->id)->count())->toBe(3)
+        ->and(DB::table('parents')->count())->toBe(1);
 
     $log = AuditLog::query()->where('record_id', $child->id)->sole();
 
@@ -216,7 +217,8 @@ it('accepts a registration payload that omits parent_id entirely', function () {
         ->assertCreated()
         ->assertJsonPath('data.parent_id', null);
 
-    expect(Child::query()->sole()->parent_id)->toBeNull();
+    expect(Child::query()->sole()->parent_id)->toBeNull()
+        ->and(DB::table('parents')->count())->toBe(1);
 });
 
 it('rejects registration when the parent does not exist', function () {
