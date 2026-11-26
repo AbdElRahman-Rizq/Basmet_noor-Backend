@@ -1,14 +1,15 @@
 # NEXT AGENT — START HERE
 
 **Project:** Basmat Nour ERP/CRM (بصمة نور)
-**Date prepared:** 2026-11-25
+**Date prepared:** 2026-11-26 (Batch 1)
 **Branch:** `master`
 
 ---
 
 ## 1. Current Git HEAD
 
-- Latest code/test commit: **`a7a6c0c`** (`style: normalize migration exception reference`).
+- Latest code/test commit: **`fae4840`** (`feat: create unassigned cases`).
+- Batch 1 commits: `fe64cb4` (docs/tests), `37d4fc1` (children list/show), `fae4840` (case creation).
 - The commit that contains this handoff file is the latest `docs:` commit on `master`.
 - Verify the exact tip with:
 
@@ -21,7 +22,9 @@ Do not trust hashes in older handoff documents; always confirm with Git.
 
 ---
 
-## 2. Completed commits (D-056/D-057 continuation)
+## 2. Completed commits
+
+### D-056/D-057 continuation (2026-11-25)
 
 | Commit | Message |
 |---|---|
@@ -33,6 +36,16 @@ Do not trust hashes in older handoff documents; always confirm with Git.
 | latest `docs:` commit | Database/ERD/roadmap/mapping/UI/handoff synchronization |
 
 No commit was amended, rebased, reset, or force-pushed.
+
+### Batch 1 (2026-11-26)
+
+| Commit | Message |
+|---|---|
+| `fe64cb4` | `docs: sync P-13 status and assert no implicit parent` |
+| `37d4fc1` | `feat: add admin children list and show endpoints` |
+| `fae4840` | `feat: create unassigned cases` |
+
+One commit per task; no schema change and no migration in this batch.
 
 ---
 
@@ -94,6 +107,24 @@ Two client decisions were approved and implemented.
   `consent_version` + `consent_text_snapshot`, `accepted_by_user_id = NULL`,
   `recorded_by_user_id = actor`.
 
+### Batch 1 — admin reads and case creation (2026-11-26)
+
+- `GET /api/v1/children` and `GET /api/v1/children/{child}` require
+  `children.view_all` (`ChildPolicy::viewAny/view`). Admin scope only;
+  `children.view_own` stays unused until parent authentication exists.
+- List payload is an exact allowlist (id, child_code, age, nationality,
+  neighborhood, knowledge_source_id, identity_verified, created_at); detail
+  adds age_recorded_at, initial_problem, parent_id, updated_at. No names.
+- Pagination: `per_page` defaults to 15, capped at 50; `meta` carries
+  current_page/last_page/per_page/total.
+- `POST /api/v1/cases` requires `cases.create` (`CaseFilePolicy`). The case is
+  created unassigned (`specialist_id`, `assigned_at`, `assigned_by_user_id`,
+  `status` = NULL) with one `created` audit row in the same transaction.
+- Out of scope and untouched: assignment, status workflow, case update,
+  case list/show, soft delete (T-3.13 remains unstarted).
+- Docs drift fixed: Gate D status, P-13/T-3.13, PENDING, DATABASE_DESIGN,
+  GATE_D_EXECUTION_PLAN. T-3.9 stays open (parallel HTTP test remains).
+
 ---
 
 ## 5. Implemented functionality
@@ -124,6 +155,19 @@ Direct registration endpoint:
 POST /api/v1/children    # parent_id optional (D-057)
 ```
 
+Admin children reads (T-3.10 admin scope):
+
+```text
+GET /api/v1/children          # children.view_all, per_page 15..50
+GET /api/v1/children/{child}  # children.view_all
+```
+
+Case creation (T-3.12 create only):
+
+```text
+POST /api/v1/cases            # cases.create; always unassigned
+```
+
 ### Frontend
 
 - Only `resources/views/welcome.blade.php` + Vite/Tailwind. **No import UI.**
@@ -138,26 +182,26 @@ POST /api/v1/children    # parent_id optional (D-057)
 - `docs/DATABASE_DESIGN.md` + `ERD.txt` — nullable `children.parent_id`, stale `full_name` rows removed.
 - `docs/SECURITY_INVARIANTS_TRACEABILITY.md` — I-PRIV-3 and I-PARENT-1 added.
 - `docs/PROJECT_ROADMAP.md` — Gate D status updated.
+- `GATE_D_EXECUTION_PLAN.md` + `docs/PENDING_REQUIREMENTS.md` + `docs/DATABASE_DESIGN.md` — P-13 status synced to D-054; T-3.9 remains open.
 - `docs/CLIENT_DECISIONS_EXCEL_IMPORT.md` — decision outcome recorded; alternatives kept as history.
 - `docs/IMPORT_UI_TECHNICAL_PROPOSAL.md` — blockers/flow updated.
 - `docs/EXCEL_IMPORT_FINAL_AUDIT.md` — §15 continuation added.
 
 ---
 
-## 6. Test results (verified 2026-11-25)
+## 6. Test results (verified 2026-11-26)
 
 Environment: Docker `app` container, PostgreSQL 17, database forced to `basma_noor_test`.
 
 | Scope | Result |
 |---|---|
-| Full suite | **377 passed / 2,440 assertions** |
-| `tests/Feature/Import` | **54 passed / 389 assertions** |
-| `WorkbookImportSecurityTest` | 9 passed |
-| `WorkbookImportTest` | 9 passed |
-| `WorkbookPreviewTest` | 12 passed (new: transient names, unknown row, sequence preservation) |
-| `ChildRegistrationTest` | 21 passed (new: unlinked child, omitted `parent_id`) |
+| Full suite | **400 passed / 2,608 assertions** |
+| `tests/Feature/Children` | **37 passed** (incl. 9 new admin list/show tests) |
+| `tests/Feature/Cases/CreateCaseTest.php` | **14 passed / 113 assertions** |
+| `tests/Feature/Import` | **54 passed / 389 assertions** (unchanged) |
+| `ChildRegistrationTest` | 21 passed (now asserts no implicit parent on both unlinked paths) |
 | Database schema suite | `MigrationsTest`, `FreshInstallTest`, `SchemaScenariosTest` all pass (incl. 16b/16c) |
-| Pint | **PASS — 203 files** |
+| Pint | **PASS — 213 files** |
 | `TestingEnvironmentTest` | passes (`current_database() = basma_noor_test`) |
 
 Commands:
@@ -169,7 +213,8 @@ docker compose exec -T app ./vendor/bin/pint --test
 docker compose exec -T app php artisan test tests/Feature/TestingEnvironmentTest.php
 ```
 
-Baseline before this continuation was 367 passed / 2,372 assertions.
+Baseline before Batch 1 was 377 passed / 2,440 assertions; Pint 203 files.
+The development database still shows `2026_11_25_000001_make_children_parent_id_nullable` as **Pending** (never migrated in this batch).
 
 ---
 
@@ -196,6 +241,12 @@ Also open: P-03 (code edge cases), P-04 (whether to store the parent name at all
 
 ## 8. Exact recommended next action
 
+**Batch 1 closed** the admin read half of T-3.10 and the create half of T-3.12.
+The next unblocked Gate D step is **D2.8b** (administrative case update — branch
+only) or **D2.10** (`AssignSpecialistAction`). Do not start T-3.13/D2.9 without
+explicit approval. Parent account creation/linking remains blocked by
+P-01/P-29/P-32/P-04.
+
 1. Obtain the consent version/text, branch mapping, appointment vocabulary, and timezone
    policy from the client.
 2. Add tests for the 12-point privacy/authorization matrix if any point is still only
@@ -208,5 +259,5 @@ Also open: P-03 (code edge cases), P-04 (whether to store the parent name at all
 Do **not**:
 - build parent account creation, email verification, invitations, login, or notifications;
 - change the child-code format, consent rules, D-044, D-050, or unrelated roles/permissions;
-- start D2.7+ tasks;
+- implement T-3.13 (assignment) or D2.9 without explicit approval;
 - edit historical migrations.

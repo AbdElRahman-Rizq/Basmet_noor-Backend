@@ -20,7 +20,7 @@
 | **C — اعتماد الـ Schema** | نجاح اختبارات §15 + تأكيد أن لا migration يعتمد على PENDING | كتابة الـ migrations + Models + اختبارات §15. |
 | **D — Backend** | نجاح Gate C | كود التطبيق (Actions/Controllers/Policies/endpoints) حسب Phase 2+. |
 
-> **حالة الآن:** ✅ **Gate A مكتمل** · ✅ **Gate B مكتمل** · ✅ **Gate C مكتمل** (2026-11-17) · **Gate D: قيد التنفيذ** — D2.5/D2.6 (تسجيل الطفل + الخصوصية) وD2.12–D2.17 (استيراد Workbook) منفّذة ومُختبرة؛ بقية مهام Gate D مفتوحة.
+> **حالة الآن:** ✅ **Gate A مكتمل** · ✅ **Gate B مكتمل** · ✅ **Gate C مكتمل** (2026-11-17) · **Gate D: قيد التنفيذ** — D2.5/D2.6 (تسجيل الطفل + الخصوصية)، D2.12–D2.17 (استيراد Workbook)، وT-3.10 (Admin scope) + T-3.12 (إنشاء Case) منفّذة ومُختبرة؛ بقية مهام Gate D مفتوحة.
 > **Gate C:** القرارات D-046 → D-053 موثّقة في `docs/DECISIONS.md`. البنود P-12/P-20/P-31/P-15 **مغلقة**.
 > تبقّى معلّقًا في الوثائق: P-04 (Parent Name) · P-09 (Scale Names) · P-01/P-32/P-29 · P-16 · P-03 · P-07.
 > هذه بنود **تطبيقية/تشغيلية** لا تغيّر Schema v4 ولا تمنع بدء Gate D في المسارات المستقلة.
@@ -154,9 +154,9 @@
 | `[x]` T-3.7 | اختبارات الإقرارات (§10.2) | حالات التسجيل 1–6 مغطاة في D2.5؛ لا endpoints إقرارات منفصلة (C0/D-050) | — |
 | `[x]` T-3.8 | اختبار "لا أثر للاسم" | Suite في D2.6: DB + audit + logs + validation/exception/API؛ يمتد للاستيراد في D2.16 | — |
 | `[ ]` T-3.9 | اختبار تزامن 50 طلبًا | تغطية تسلسلية لـ 50 كودًا مختلفًا موجودة في `ChildCodeGeneratorTest`؛ اختبار 50 طلبًا HTTP متوازيًا ما زال مفتوحًا | — |
-| `[ ]` T-3.10 | عرض الأطفال (Admin vs Parent scope) | ولي أمر لا يرى غير أطفاله → 404 | — |
+| `[!]` T-3.10 | عرض الأطفال (Admin vs Parent scope) | Admin scope منفّذ: `GET /api/v1/children` + `/children/{child}` بـ `children.view_all` وpagination (15/50)؛ Parent scope مؤجل (P-01/P-32) و`children.view_own` غير مستخدمة | **P-01/P-32** (Parent scope فقط) |
 | `[!]` T-3.11 | تعديل بيانات الطفل (بدون الاسم) + audit | حقول محدودة | **P-19** |
-| `[ ]` T-3.12 | إنشاء Case + تعديله إداريًا | لا يتطلب أخصائيًا | — |
+| `[!]` T-3.12 | إنشاء Case + تعديله إداريًا | إنشاء غير مسند منفّذ: `POST /api/v1/cases` + `CaseFilePolicy` + audit في transaction؛ التعديل الإداري مؤجل (D2.8b) | — |
 | `[ ]` T-3.13 | `AssignSpecialistAction` + audit | P-13 resolved (D-054): `cases.assign_specialist` default granted to CO_ADMIN; action itself pending D2.8/D2.11 | — |
 | `[ ]` T-3.14 | `requireAssigned()` + 5 اختبارات للبوابة | خطة/هدف/تقدم/تقرير/واجب | — |
 | `[ ]` T-3.15 | سياسات Child/Case + IDOR | 404/403 متوقعة | — |
