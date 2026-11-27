@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\CaseAssignmentException;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +35,27 @@ class CaseFile extends Model
     public function child(): BelongsTo
     {
         return $this->belongsTo(Child::class);
+    }
+
+    public function isAssigned(): bool
+    {
+        return $this->specialist_id !== null;
+    }
+
+    /**
+     * Assignment gate for every clinical action (D-024, DATABASE_DESIGN.md §6).
+     *
+     * Every future plan, goal, progress, report, and homework action MUST call
+     * this before touching case data. `status` is deliberately never consulted:
+     * its vocabulary is not approved yet (P-05), so it cannot act as a gate.
+     *
+     * @throws CaseAssignmentException with code CASE_NOT_ASSIGNED.
+     */
+    public function requireAssigned(): void
+    {
+        if (! $this->isAssigned()) {
+            throw CaseAssignmentException::notAssigned();
+        }
     }
 
     public function branch(): BelongsTo
