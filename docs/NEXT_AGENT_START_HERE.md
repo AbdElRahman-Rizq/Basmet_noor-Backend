@@ -1,14 +1,15 @@
 # NEXT AGENT — START HERE
 
 **Project:** Basmat Nour ERP/CRM (بصمة نور)
-**Date prepared:** 2026-11-26 (Batch 1)
+**Date prepared:** 2026-11-27 (Batch 2)
 **Branch:** `master`
 
 ---
 
 ## 1. Current Git HEAD
 
-- Latest code/test commit: **`fae4840`** (`feat: create unassigned cases`).
+- Latest code/test commit: **`4a5ff86`** (`test: prove child code allocation under real concurrency`).
+- Batch 2 commits: `0889fe5` (assignment), `1beaaa9` (assignment gate), `4a5ff86` (concurrency test).
 - Batch 1 commits: `fe64cb4` (docs/tests), `37d4fc1` (children list/show), `fae4840` (case creation).
 - The commit that contains this handoff file is the latest `docs:` commit on `master`.
 - Verify the exact tip with:
@@ -44,6 +45,16 @@ No commit was amended, rebased, reset, or force-pushed.
 | `fe64cb4` | `docs: sync P-13 status and assert no implicit parent` |
 | `37d4fc1` | `feat: add admin children list and show endpoints` |
 | `fae4840` | `feat: create unassigned cases` |
+
+One commit per task; no schema change and no migration in this batch.
+
+### Batch 2 (2026-11-27)
+
+| Commit | Message |
+|---|---|
+| `0889fe5` | `feat: assign a specialist to an unassigned case` |
+| `1beaaa9` | `feat: require an assigned specialist before clinical work` |
+| `4a5ff86` | `test: prove child code allocation under real concurrency` |
 
 One commit per task; no schema change and no migration in this batch.
 
@@ -125,6 +136,36 @@ Two client decisions were approved and implemented.
 - Docs drift fixed: Gate D status, P-13/T-3.13, PENDING, DATABASE_DESIGN,
   GATE_D_EXECUTION_PLAN. T-3.9 stays open (parallel HTTP test remains).
 
+### Batch 2 — assignment, gate, and concurrency (2026-11-27)
+
+- Seeder fact verified: `RolePermissionSeeder::DEFAULTS['CO_ADMIN']` already
+  contains `cases.assign_specialist`. `SeedersTest` asserts CO_ADMIN has it
+  (32 permissions), the other roles do not, and an explicit deny overrides it.
+  Only stale prose was corrected (no seeder/test change).
+- `POST /api/v1/cases/{case}/assign-specialist` (T-3.13 / D2.10) requires
+  `cases.assign_specialist` (`CaseFilePolicy::assignSpecialist`). Body is only
+  `specialist_id`; `assigned_at`/`assigned_by_user_id` are prohibited.
+- Only the **first** assignment is allowed. The action locks the case row,
+  rejects an already-assigned case with `422 CASE_ALREADY_ASSIGNED`, verifies
+  the target is a non-deleted `specialists` row whose user is an active,
+  non-deleted `SPECIALIST` (`422 SPECIALIST_NOT_ELIGIBLE` otherwise), then
+  writes `specialist_id` + `assigned_at` + `assigned_by_user_id` and exactly one
+  `case.assigned` audit row (old/new triple, no personal data) in one transaction.
+  Unknown/soft-deleted cases are 404; unknown/soft-deleted specialists are 422
+  `VALIDATION_ERROR`. Reassignment is not implemented (undecided, D-054).
+- `CaseFile::requireAssigned()` (T-3.14 / D-024) throws `CASE_NOT_ASSIGNED`
+  (422 via `ApiExceptionRenderer`) when `specialist_id` is NULL. `status` is
+  never consulted. **Every future plan, goal, progress, report, and homework
+  action MUST call it before touching case data** (DATABASE_DESIGN.md §6).
+- T-3.9 replaced its sequential-only evidence with a real concurrency test:
+  50 independent PHP processes, each on its own Postgres connection, generate
+  a code and insert a child row in `basma_noor_test`; all 50 `child_code` and
+  `sequence_number` values are distinct with no lost sequence updates. The
+  original sequential 50-code test remains. HTTP was not used because the
+  container runs PHP's built-in single-threaded server; this limitation is in
+  the test docblock. Probe cleanup runs on its own connection so committed rows
+  never leak into later tests.
+
 ---
 
 ## 5. Implemented functionality
@@ -168,6 +209,18 @@ Case creation (T-3.12 create only):
 POST /api/v1/cases            # cases.create; always unassigned
 ```
 
+Case assignment (T-3.13 first assignment only):
+
+```text
+POST /api/v1/cases/{case}/assign-specialist   # cases.assign_specialist
+```
+
+Clinical gate (no endpoint yet; called from every future clinical action):
+
+```php
+$case->requireAssigned();   // 422 CASE_NOT_ASSIGNED when specialist_id is NULL
+```
+
 ### Frontend
 
 - Only `resources/views/welcome.blade.php` + Vite/Tailwind. **No import UI.**
@@ -182,26 +235,30 @@ POST /api/v1/cases            # cases.create; always unassigned
 - `docs/DATABASE_DESIGN.md` + `ERD.txt` — nullable `children.parent_id`, stale `full_name` rows removed.
 - `docs/SECURITY_INVARIANTS_TRACEABILITY.md` — I-PRIV-3 and I-PARENT-1 added.
 - `docs/PROJECT_ROADMAP.md` — Gate D status updated.
-- `GATE_D_EXECUTION_PLAN.md` + `docs/PENDING_REQUIREMENTS.md` + `docs/DATABASE_DESIGN.md` — P-13 status synced to D-054; T-3.9 remains open.
+- `GATE_D_EXECUTION_PLAN.md` + `docs/PENDING_REQUIREMENTS.md` + `docs/DATABASE_DESIGN.md` — P-13 status synced to D-054; T-3.9 was still open then (closed in Batch 2).
+- Batch 2: `docs/DECISIONS.md` D-054 stale seeder note corrected;
+  `docs/PENDING_REQUIREMENTS.md` D-054 row synced; roadmap/handoff updated.
 - `docs/CLIENT_DECISIONS_EXCEL_IMPORT.md` — decision outcome recorded; alternatives kept as history.
 - `docs/IMPORT_UI_TECHNICAL_PROPOSAL.md` — blockers/flow updated.
 - `docs/EXCEL_IMPORT_FINAL_AUDIT.md` — §15 continuation added.
 
 ---
 
-## 6. Test results (verified 2026-11-26)
+## 6. Test results (verified 2026-11-27)
 
 Environment: Docker `app` container, PostgreSQL 17, database forced to `basma_noor_test`.
 
 | Scope | Result |
 |---|---|
-| Full suite | **400 passed / 2,608 assertions** |
-| `tests/Feature/Children` | **37 passed** (incl. 9 new admin list/show tests) |
-| `tests/Feature/Cases/CreateCaseTest.php` | **14 passed / 113 assertions** |
+| Full suite | **422 passed / 2,882 assertions** |
+| `tests/Feature/Children` | **38 passed / 433 assertions** (incl. the new 50-process concurrency test) |
+| `tests/Feature/Cases/AssignSpecialistTest.php` | **17 passed / 104 assertions** |
+| `tests/Feature/Cases/CaseAssignmentGateTest.php` | **4 passed / 15 assertions** |
+| `tests/Feature/Cases/CreateCaseTest.php` | 14 passed / 113 assertions (unchanged) |
 | `tests/Feature/Import` | **54 passed / 389 assertions** (unchanged) |
-| `ChildRegistrationTest` | 21 passed (now asserts no implicit parent on both unlinked paths) |
-| Database schema suite | `MigrationsTest`, `FreshInstallTest`, `SchemaScenariosTest` all pass (incl. 16b/16c) |
-| Pint | **PASS — 213 files** |
+| `ChildRegistrationTest` | 21 passed (unlinked-child assertions unchanged) |
+| Database schema suite | `MigrationsTest`, `FreshInstallTest`, `SchemaScenariosTest` all pass |
+| Pint | **PASS — 222 files** |
 | `TestingEnvironmentTest` | passes (`current_database() = basma_noor_test`) |
 
 Commands:
@@ -213,8 +270,9 @@ docker compose exec -T app ./vendor/bin/pint --test
 docker compose exec -T app php artisan test tests/Feature/TestingEnvironmentTest.php
 ```
 
-Baseline before Batch 1 was 377 passed / 2,440 assertions; Pint 203 files.
-The development database still shows `2026_11_25_000001_make_children_parent_id_nullable` as **Pending** (never migrated in this batch).
+Baseline before Batch 2 was 400 passed / 2,608 assertions; Pint 213 files.
+Batch 1 baseline was 377 passed / 2,440 assertions; Pint 203 files.
+The development database still shows `2026_11_25_000001_make_children_parent_id_nullable` as **Pending** (never migrated in Batch 2).
 
 ---
 
@@ -241,11 +299,13 @@ Also open: P-03 (code edge cases), P-04 (whether to store the parent name at all
 
 ## 8. Exact recommended next action
 
-**Batch 1 closed** the admin read half of T-3.10 and the create half of T-3.12.
-The next unblocked Gate D step is **D2.8b** (administrative case update — branch
-only) or **D2.10** (`AssignSpecialistAction`). Do not start T-3.13/D2.9 without
-explicit approval. Parent account creation/linking remains blocked by
-P-01/P-29/P-32/P-04.
+**Batch 2 closed** T-3.13 (first assignment), T-3.14 (assignment gate), and
+T-3.9 (real concurrency evidence). The next unblocked Gate D step is **D2.8b**
+(administrative case update — branch only) or the start of a clinical module,
+provided every such action calls `CaseFile::requireAssigned()` first.
+Reassignment, case listing, and a status workflow remain out of scope until
+explicitly approved (D-054 / P-05). Parent account creation/linking remains
+blocked by P-01/P-29/P-32/P-04.
 
 1. Obtain the consent version/text, branch mapping, appointment vocabulary, and timezone
    policy from the client.
@@ -259,5 +319,6 @@ P-01/P-29/P-32/P-04.
 Do **not**:
 - build parent account creation, email verification, invitations, login, or notifications;
 - change the child-code format, consent rules, D-044, D-050, or unrelated roles/permissions;
-- implement T-3.13 (assignment) or D2.9 without explicit approval;
+- implement reassignment, case update/listing, or a status workflow without explicit approval (D-054 / P-05);
+- add a clinical action that skips `$case->requireAssigned()` (D-024);
 - edit historical migrations.
