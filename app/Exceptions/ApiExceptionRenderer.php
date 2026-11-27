@@ -28,6 +28,13 @@ final class ApiExceptionRenderer
     public static function render(Throwable $e, Request $request): JsonResponse
     {
         return match (true) {
+            $e instanceof CaseAssignmentException => ApiResponse::error(
+                $e->errorCode,
+                $e->getMessage(),
+                422,
+                $e->details,
+            ),
+
             $e instanceof ChildRegistrationException => ApiResponse::error(
                 $e->errorCode,
                 $e->getMessage(),

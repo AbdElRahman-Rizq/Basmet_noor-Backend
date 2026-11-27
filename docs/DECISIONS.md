@@ -872,9 +872,9 @@ effective = (role_permissions ∪ grants) − denies
 **القرار:**
 - **SUPER_ADMIN و CO_ADMIN** مخوّلان بإسناد أخصائي إلى **أي Case**.
 - التفويض يبقى عبر `cases.assign_specialist` القائمة؛ لا تُضاف صلاحية جديدة.
-- SUPER_ADMIN يملك التجاوز الكامل، ويجب أن تُضاف `cases.assign_specialist`
-  إلى افتراضيات دور CO_ADMIN في Seeder عند تنفيذ D2.10 (الـ Seeder الحالي
-  لا يمنحها لـ CO_ADMIN بعد، واختبار الـ Seeders يثبت ذلك).
+- SUPER_ADMIN يملك التجاوز الكامل. `cases.assign_specialist` **ممنوحة افتراضيًا
+  لدور CO_ADMIN في Seeder ومنفّذة**؛ `SeedersTest` يثبت منحها لدور CO_ADMIN،
+  وعدم منحها للأدوار الأخرى، وأن المنع الفردي يتجاوز الافتراضي.
 - الأخصائي المستهدف يجب أن يكون مستخدمًا فعّالًا بدور SPECIALIST عند التنفيذ
   (وفق معيار قبول D2.10).
 
@@ -886,7 +886,7 @@ effective = (role_permissions ∪ grants) − denies
 
 **البدائل المرفوضة:** قصر الإسناد على SUPER_ADMIN (يمنع CO_ADMIN من إدارة الحالات المعتمدة) · فتحه للاستقبال/الأخصائي دون قرار.
 
-**العواقب:** لا تغيير في Schema v4. D2.10 يصبح غير محظور، مع تحديث افتراضيات CO_ADMIN قبل اعتباره مكتملًا.
+**العواقب:** لا تغيير في Schema v4. D2.10 غير محظور؛ افتراضيات CO_ADMIN محدّثة ومُختبرة مسبقًا.
 **المرجع:** `PENDING_REQUIREMENTS.md P-13` · `DATABASE_DESIGN.md §5.4` · `GATE_D_EXECUTION_PLAN.md D2.10`.
 **حالة:** ✅ **معتمد نهائيًا — لا يُعاد فتحه.**
 

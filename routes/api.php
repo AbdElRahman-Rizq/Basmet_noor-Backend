@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AssignSpecialistController;
 use App\Http\Controllers\Api\V1\ConfirmWorkbookImportController;
 use App\Http\Controllers\Api\V1\CreateBranchController;
 use App\Http\Controllers\Api\V1\CreateCaseController;
@@ -122,6 +123,11 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
     // unassigned; assignment and status workflows are separate tasks (D-024).
     Route::middleware('can:create,'.CaseFile::class)
         ->post('/cases', CreateCaseController::class);
+
+    // Cases: first assignment only (T-3.13 / D2.10). Reassignment is not
+    // implemented because it is undecided (D-054).
+    Route::middleware('can:assignSpecialist,case')
+        ->post('/cases/{case}/assign-specialist', AssignSpecialistController::class);
 
     // Workbook imports: preview only. The workbook is stored privately and is
     // never turned into domain data without a separate explicit confirmation.
