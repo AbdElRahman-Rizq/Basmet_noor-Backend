@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\CreateCaseController;
 use App\Http\Controllers\Api\V1\CreateCoAdminController;
 use App\Http\Controllers\Api\V1\CreateFunctionalScaleController;
 use App\Http\Controllers\Api\V1\CreateKnowledgeSourceController;
+use App\Http\Controllers\Api\V1\CreateReinforcerController;
 use App\Http\Controllers\Api\V1\CreateSpecialistController;
 use App\Http\Controllers\Api\V1\DeactivateUserController;
 use App\Http\Controllers\Api\V1\DeleteBranchController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Api\V1\ListCasesController;
 use App\Http\Controllers\Api\V1\ListChildrenController;
 use App\Http\Controllers\Api\V1\ListFunctionalScalesController;
 use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
+use App\Http\Controllers\Api\V1\ListReinforcersController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\PreviewWorkbookImportController;
@@ -28,11 +30,13 @@ use App\Http\Controllers\Api\V1\ShowCaseController;
 use App\Http\Controllers\Api\V1\ShowChildController;
 use App\Http\Controllers\Api\V1\ShowFunctionalScaleController;
 use App\Http\Controllers\Api\V1\ShowKnowledgeSourceController;
+use App\Http\Controllers\Api\V1\ShowReinforcerController;
 use App\Http\Controllers\Api\V1\UpdateAssessmentQuestionController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
 use App\Http\Controllers\Api\V1\UpdateCaseController;
 use App\Http\Controllers\Api\V1\UpdateFunctionalScaleController;
 use App\Http\Controllers\Api\V1\UpdateKnowledgeSourceController;
+use App\Http\Controllers\Api\V1\UpdateReinforcerController;
 use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -42,6 +46,7 @@ use App\Models\CaseFile;
 use App\Models\Child;
 use App\Models\FunctionalScale;
 use App\Models\KnowledgeSource;
+use App\Models\ReinforcerCatalog;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
@@ -189,4 +194,17 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:update,scale')
         ->patch('/functional-scales/{scale}', UpdateFunctionalScaleController::class);
+
+    // Reinforcer catalog (T-4.4): deactivation only in this batch.
+    Route::middleware('can:viewAny,'.ReinforcerCatalog::class)
+        ->get('/reinforcers', ListReinforcersController::class);
+
+    Route::middleware('can:create,'.ReinforcerCatalog::class)
+        ->post('/reinforcers', CreateReinforcerController::class);
+
+    Route::middleware('can:view,reinforcer')
+        ->get('/reinforcers/{reinforcer}', ShowReinforcerController::class);
+
+    Route::middleware('can:update,reinforcer')
+        ->patch('/reinforcers/{reinforcer}', UpdateReinforcerController::class);
 });
