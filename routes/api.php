@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\CreateSpecialistController;
 use App\Http\Controllers\Api\V1\DeactivateUserController;
 use App\Http\Controllers\Api\V1\DeleteBranchController;
 use App\Http\Controllers\Api\V1\ListBranchesController;
+use App\Http\Controllers\Api\V1\ListCasesController;
 use App\Http\Controllers\Api\V1\ListChildrenController;
 use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\LogoutController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Api\V1\PreviewWorkbookImportController;
 use App\Http\Controllers\Api\V1\ReactivateUserController;
 use App\Http\Controllers\Api\V1\RegisterChildController;
 use App\Http\Controllers\Api\V1\ShowBranchController;
+use App\Http\Controllers\Api\V1\ShowCaseController;
 use App\Http\Controllers\Api\V1\ShowChildController;
 use App\Http\Controllers\Api\V1\ShowKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
@@ -123,6 +125,13 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
     // unassigned; assignment and status workflows are separate tasks (D-024).
     Route::middleware('can:create,'.CaseFile::class)
         ->post('/cases', CreateCaseController::class);
+
+    // Cases: admin reads (T-3.12). Specialist scoping is added in T-3.15.
+    Route::middleware('can:viewAny,'.CaseFile::class)
+        ->get('/cases', ListCasesController::class);
+
+    Route::middleware('can:viewAny,'.CaseFile::class)
+        ->get('/cases/{case}', ShowCaseController::class);
 
     // Cases: first assignment only (T-3.13 / D2.10). Reassignment is not
     // implemented because it is undecided (D-054).
