@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\ShowCaseController;
 use App\Http\Controllers\Api\V1\ShowChildController;
 use App\Http\Controllers\Api\V1\ShowKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
+use App\Http\Controllers\Api\V1\UpdateCaseController;
 use App\Http\Controllers\Api\V1\UpdateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
@@ -132,6 +133,11 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:viewAny,'.CaseFile::class)
         ->get('/cases/{case}', ShowCaseController::class);
+
+    // Cases: branch-only administrative update. Assignment, child, and status
+    // changes are rejected (D-024/D-054).
+    Route::middleware('can:update,case')
+        ->patch('/cases/{case}', UpdateCaseController::class);
 
     // Cases: first assignment only (T-3.13 / D2.10). Reassignment is not
     // implemented because it is undecided (D-054).
