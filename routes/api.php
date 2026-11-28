@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\CreateAssessmentQuestionController;
 use App\Http\Controllers\Api\V1\CreateBranchController;
 use App\Http\Controllers\Api\V1\CreateCaseController;
 use App\Http\Controllers\Api\V1\CreateCoAdminController;
+use App\Http\Controllers\Api\V1\CreateFunctionalScaleController;
 use App\Http\Controllers\Api\V1\CreateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\CreateSpecialistController;
 use App\Http\Controllers\Api\V1\DeactivateUserController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Api\V1\ListAssessmentQuestionsController;
 use App\Http\Controllers\Api\V1\ListBranchesController;
 use App\Http\Controllers\Api\V1\ListCasesController;
 use App\Http\Controllers\Api\V1\ListChildrenController;
+use App\Http\Controllers\Api\V1\ListFunctionalScalesController;
 use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -24,10 +26,12 @@ use App\Http\Controllers\Api\V1\ShowAssessmentQuestionController;
 use App\Http\Controllers\Api\V1\ShowBranchController;
 use App\Http\Controllers\Api\V1\ShowCaseController;
 use App\Http\Controllers\Api\V1\ShowChildController;
+use App\Http\Controllers\Api\V1\ShowFunctionalScaleController;
 use App\Http\Controllers\Api\V1\ShowKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateAssessmentQuestionController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
 use App\Http\Controllers\Api\V1\UpdateCaseController;
+use App\Http\Controllers\Api\V1\UpdateFunctionalScaleController;
 use App\Http\Controllers\Api\V1\UpdateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
@@ -36,6 +40,7 @@ use App\Models\AssessmentQuestion;
 use App\Models\Branch;
 use App\Models\CaseFile;
 use App\Models\Child;
+use App\Models\FunctionalScale;
 use App\Models\KnowledgeSource;
 use App\Models\User;
 use App\Support\ApiResponse;
@@ -171,4 +176,17 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:update,question')
         ->patch('/assessment-questions/{question}', UpdateAssessmentQuestionController::class);
+
+    // Functional scales catalog (T-4.6): deactivation only in this batch.
+    Route::middleware('can:viewAny,'.FunctionalScale::class)
+        ->get('/functional-scales', ListFunctionalScalesController::class);
+
+    Route::middleware('can:create,'.FunctionalScale::class)
+        ->post('/functional-scales', CreateFunctionalScaleController::class);
+
+    Route::middleware('can:view,scale')
+        ->get('/functional-scales/{scale}', ShowFunctionalScaleController::class);
+
+    Route::middleware('can:update,scale')
+        ->patch('/functional-scales/{scale}', UpdateFunctionalScaleController::class);
 });
