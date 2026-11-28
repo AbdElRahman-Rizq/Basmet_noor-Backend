@@ -155,7 +155,6 @@ it('forbids roles without cases.view_all from listing cases', function (string $
         ->assertForbidden()
         ->assertJsonPath('error.code', 'FORBIDDEN');
 })->with([
-    'SPECIALIST' => [Role::SPECIALIST, 40],
     'PARENT' => ['PARENT', 20],
     'RECEPTION' => ['RECEPTION', 10],
 ]);
@@ -173,7 +172,6 @@ it('forbids roles without cases.view_all from showing a case', function (string 
         ->assertForbidden()
         ->assertJsonPath('error.code', 'FORBIDDEN');
 })->with([
-    'SPECIALIST' => [Role::SPECIALIST, 40],
     'PARENT' => ['PARENT', 20],
     'RECEPTION' => ['RECEPTION', 10],
 ]);

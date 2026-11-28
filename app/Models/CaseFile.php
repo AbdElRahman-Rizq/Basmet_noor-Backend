@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Authorization\PermissionResolver;
 use App\Exceptions\CaseAssignmentException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -56,6 +58,33 @@ class CaseFile extends Model
         if (! $this->isAssigned()) {
             throw CaseAssignmentException::notAssigned();
         }
+    }
+
+    /**
+     * Restricts a case query to the rows this actor may see (D-019/D-020).
+     *
+     * This is an explicit query scope, never a global scope: other queries are
+     * unaffected. `cases.view_all` sees everything; `cases.view_assigned` sees
+     * only rows assigned to the actor's specialist profile. A user with neither
+     * permission sees nothing (the route already rejects them with 403).
+     */
+    public function scopeVisibleTo(Builder $query, User $actor): Builder
+    {
+        $permissions = app(PermissionResolver::class);
+
+        if ($permissions->allows($actor, 'cases.view_all')) {
+            return $query;
+        }
+
+        if ($permissions->allows($actor, 'cases.view_assigned')) {
+            $specialistId = $actor->specialist?->id;
+
+            return $specialistId === null
+                ? $query->whereRaw('1 = 0')
+                : $query->where('specialist_id', $specialistId);
+        }
+
+        return $query->whereRaw('1 = 0');
     }
 
     public function branch(): BelongsTo

@@ -25,6 +25,7 @@ final class ListCasesController
         $filters = $request->validated();
 
         $cases = CaseFile::query()
+            ->visibleTo($request->user())
             ->when(
                 isset($filters['child_id']),
                 fn ($query) => $query->where('child_id', $filters['child_id']),
