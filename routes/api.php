@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AssignSpecialistController;
 use App\Http\Controllers\Api\V1\ConfirmWorkbookImportController;
+use App\Http\Controllers\Api\V1\CreateAssessmentQuestionController;
 use App\Http\Controllers\Api\V1\CreateBranchController;
 use App\Http\Controllers\Api\V1\CreateCaseController;
 use App\Http\Controllers\Api\V1\CreateCoAdminController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\Api\V1\CreateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\CreateSpecialistController;
 use App\Http\Controllers\Api\V1\DeactivateUserController;
 use App\Http\Controllers\Api\V1\DeleteBranchController;
+use App\Http\Controllers\Api\V1\ListAssessmentQuestionsController;
 use App\Http\Controllers\Api\V1\ListBranchesController;
 use App\Http\Controllers\Api\V1\ListCasesController;
 use App\Http\Controllers\Api\V1\ListChildrenController;
@@ -18,16 +20,19 @@ use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\PreviewWorkbookImportController;
 use App\Http\Controllers\Api\V1\ReactivateUserController;
 use App\Http\Controllers\Api\V1\RegisterChildController;
+use App\Http\Controllers\Api\V1\ShowAssessmentQuestionController;
 use App\Http\Controllers\Api\V1\ShowBranchController;
 use App\Http\Controllers\Api\V1\ShowCaseController;
 use App\Http\Controllers\Api\V1\ShowChildController;
 use App\Http\Controllers\Api\V1\ShowKnowledgeSourceController;
+use App\Http\Controllers\Api\V1\UpdateAssessmentQuestionController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
 use App\Http\Controllers\Api\V1\UpdateCaseController;
 use App\Http\Controllers\Api\V1\UpdateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Models\AssessmentQuestion;
 use App\Models\Branch;
 use App\Models\CaseFile;
 use App\Models\Child;
@@ -153,4 +158,17 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
     // stored workbook and writes everything in one transaction.
     Route::middleware('can:create,'.Child::class)
         ->post('/imports/{token}/confirm', ConfirmWorkbookImportController::class);
+
+    // Assessment questions catalog (T-4.1): deactivation only, never deletion.
+    Route::middleware('can:viewAny,'.AssessmentQuestion::class)
+        ->get('/assessment-questions', ListAssessmentQuestionsController::class);
+
+    Route::middleware('can:create,'.AssessmentQuestion::class)
+        ->post('/assessment-questions', CreateAssessmentQuestionController::class);
+
+    Route::middleware('can:view,question')
+        ->get('/assessment-questions/{question}', ShowAssessmentQuestionController::class);
+
+    Route::middleware('can:update,question')
+        ->patch('/assessment-questions/{question}', UpdateAssessmentQuestionController::class);
 });

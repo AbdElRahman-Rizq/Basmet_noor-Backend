@@ -2,11 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\AssessmentQuestion;
 use App\Models\Branch;
 use App\Models\CaseFile;
 use App\Models\Child;
 use App\Models\KnowledgeSource;
 use App\Models\User;
+use App\Policies\AssessmentQuestionPolicy;
 use App\Policies\BranchPolicy;
 use App\Policies\CaseFilePolicy;
 use App\Policies\ChildPolicy;
@@ -30,6 +32,7 @@ class AuthServiceProvider extends ServiceProvider
         Gate::policy(CaseFile::class, CaseFilePolicy::class);
         Gate::policy(Child::class, ChildPolicy::class);
         Gate::policy(KnowledgeSource::class, KnowledgeSourcePolicy::class);
+        Gate::policy(AssessmentQuestion::class, AssessmentQuestionPolicy::class);
 
         Gate::before(function (?User $user, string $ability): ?bool {
             if ($user === null || $user->trashed() || ! $user->is_active) {
