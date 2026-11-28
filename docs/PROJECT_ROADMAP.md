@@ -5,7 +5,8 @@
 >
 > **حالة الرموز:** `[ ]` لم تبدأ · `[~]` قيد التنفيذ · `[x]` مكتملة · `[!]` محظورة (PENDING)
 
-**آخر تحديث:** 2026-11-27 — **Batch 2**: إسناد الأخصائي (T-3.13/D2.10)، بوابة `requireAssigned()` (T-3.14/D-024)، واختبار تزامن حقيقي لـ 50 كودًا (T-3.9).
+**آخر تحديث:** 2026-11-28 — **Batch 3**: قراءة Case الإدارية مع الفلاتر (T-3.12)، تعديل الفرع فقط مع audit، نطاق ظهور الأخصائي (T-3.15/D-019/D-020)، ومصفوفة الأمان الموحّدة (`ChildrenCaseSecurityTest`).
+**سابقًا (2026-11-27):** **Batch 2**: إسناد الأخصائي (T-3.13/D2.10)، بوابة `requireAssigned()` (T-3.14/D-024)، واختبار تزامن حقيقي لـ 50 كودًا (T-3.9).
 **سابقًا (2026-11-25):** **D-056/D-057** (أسماء مؤقتة للتوليد + ربط ولي أمر اختياري) مع migration تقدمية تجعل `children.parent_id` nullable، وتحديث الاختبارات المرتبطة. **Gate C مكتمل** (D-050/D-051/D-052/D-053): seeders + models + factories + اختبارات §15.
 **سابقًا:** D-046 (`age` فقط) · D-047 (درجات integer) · D-048/D-049 (P-21/P-22 خارج V1) · T-0.2 → T-0.10 (Laravel 13 · Pest · API Standards · Scramble · Makefile · Private Storage).
 
@@ -20,7 +21,7 @@
 | **C — اعتماد الـ Schema** | نجاح اختبارات §15 + تأكيد أن لا migration يعتمد على PENDING | كتابة الـ migrations + Models + اختبارات §15. |
 | **D — Backend** | نجاح Gate C | كود التطبيق (Actions/Controllers/Policies/endpoints) حسب Phase 2+. |
 
-> **حالة الآن:** ✅ **Gate A مكتمل** · ✅ **Gate B مكتمل** · ✅ **Gate C مكتمل** (2026-11-17) · **Gate D: قيد التنفيذ** — D2.5/D2.6 (تسجيل الطفل + الخصوصية)، D2.12–D2.17 (استيراد Workbook)، وT-3.9 (تزامن الأكواد) + T-3.10 (Admin scope) + T-3.12 (إنشاء Case) + T-3.13 (الإسناد) + T-3.14 (بوابة الإسناد) منفّذة ومُختبرة؛ بقية مهام Gate D مفتوحة.
+> **حالة الآن:** ✅ **Gate A مكتمل** · ✅ **Gate B مكتمل** · ✅ **Gate C مكتمل** (2026-11-17) · **Gate D: قيد التنفيذ** — D2.5/D2.6 (تسجيل الطفل + الخصوصية)، D2.12–D2.17 (استيراد Workbook)، وT-3.9 (تزامن الأكواد) + T-3.10 (Admin scope) + T-3.12 (إنشاء/قراءة/تعديل Case) + T-3.13 (الإسناد) + T-3.14 (بوابة الإسناد) + T-3.15 (نطاق ظهور Case) منفّذة ومُختبرة؛ بقية مهام Gate D مفتوحة.
 > **Gate C:** القرارات D-046 → D-053 موثّقة في `docs/DECISIONS.md`. البنود P-12/P-20/P-31/P-15 **مغلقة**.
 > تبقّى معلّقًا في الوثائق: P-04 (Parent Name) · P-09 (Scale Names) · P-01/P-32/P-29 · P-16 · P-03 · P-07.
 > هذه بنود **تطبيقية/تشغيلية** لا تغيّر Schema v4 ولا تمنع بدء Gate D في المسارات المستقلة.
@@ -156,10 +157,10 @@
 | `[x]` T-3.9 | اختبار تزامن 50 طلبًا | 50 عملية PHP متوازية على `basma_noor_test`، كل واحدة باتصال DB مستقل: 50 `child_code` و50 `sequence_number` متمايزة دون فقدان تحديثات؛ الاختبار التسلسلي باقٍ. لم يُستخدم HTTP لأن خادم PHP المدمج أحادي الخيط (محدودية موثّقة في الاختبار) | — |
 | `[!]` T-3.10 | عرض الأطفال (Admin vs Parent scope) | Admin scope منفّذ: `GET /api/v1/children` + `/children/{child}` بـ `children.view_all` وpagination (15/50)؛ Parent scope مؤجل (P-01/P-32) و`children.view_own` غير مستخدمة | **P-01/P-32** (Parent scope فقط) |
 | `[!]` T-3.11 | تعديل بيانات الطفل (بدون الاسم) + audit | حقول محدودة | **P-19** |
-| `[!]` T-3.12 | إنشاء Case + تعديله إداريًا | إنشاء غير مسند منفّذ: `POST /api/v1/cases` + `CaseFilePolicy` + audit في transaction؛ التعديل الإداري مؤجل (D2.8b) | — |
+| `[x]` T-3.12 | إنشاء Case + قراءته وتعديله إداريًا | إنشاء غير مسند منفّذ: `POST /api/v1/cases` + `CaseFilePolicy` + audit في transaction. قراءة إدارية: `GET /api/v1/cases` + `/cases/{case}` خلف `cases.view_all` مع allowlist وpagination (15/50) ورفض مفاتيح الفلترة غير المعروفة بـ422. تعديل الفرع فقط منفّذ (`58969aa`): `PATCH /api/v1/cases/{case}` خلف `cases.update` مع audit `case.updated`؛ الطلب الذي لا يغيّر شيئًا يعيد 200 بلا audit. `status` لا يزال غير قابل للتعديل (المفردات غير معتمدة — P-05)، والإسناد/إعادة الإسناد خارج النطاق (D-024/D-054) | — |
 | `[x]` T-3.13 | `AssignSpecialistAction` + audit | `POST /api/v1/cases/{case}/assign-specialist` خلف `cases.assign_specialist`؛ قفل الصف، تحقق من SPECIALIST فعّال، وكتابة الثلاثي + `case.assigned` في transaction واحدة. إعادة الإسناد غير منفّذة (D-054) | — |
 | `[x]` T-3.14 | `requireAssigned()` + 5 اختبارات للبوابة | `CaseFile::requireAssigned()` يرمي 422 `CASE_NOT_ASSIGNED`؛ `status` ليس بوابة؛ كل Action علاجي مستقبلي MUST يستدعيها | — |
-| `[ ]` T-3.15 | سياسات Child/Case + IDOR | 404/403 متوقعة | — |
+| `[x]` T-3.15 | سياسات Child/Case + IDOR | Child admin scope منذ Batch 1 (`children.view_all`). Case: `CaseFile::scopeVisibleTo()` صريح (ليس global scope) + `CaseFilePolicy::viewAny/view`؛ `cases.view_assigned` يرى المسند إليه فقط، والحالة غير المسندة/الأجنبية/المحذوفة 404؛ `cases.view_all` يرى الكل. مصفوفة الأمان الموحّدة في `ChildrenCaseSecurityTest` (72 اختبارًا). نطاق Parent/Specialist للأطفال مؤجل مع T-3.10 | — |
 
 > **ملاحظة P-12:** ✅ **محسوم (D-050 — A1+B2+C0).** البنية جاهزة في Gate C:
 > `consent_version` و`consent_text_snapshot` إلزاميان، والقبول ورقي يُسجّله موظف مخوّل.

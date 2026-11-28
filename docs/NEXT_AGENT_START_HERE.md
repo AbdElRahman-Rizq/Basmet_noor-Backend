@@ -1,15 +1,16 @@
 # NEXT AGENT — START HERE
 
 **Project:** Basmat Nour ERP/CRM (بصمة نور)
-**Date prepared:** 2026-11-27 (Batch 2)
+**Date prepared:** 2026-11-28 (Batch 3)
 **Branch:** `master`
 
 ---
 
 ## 1. Current Git HEAD
 
-- Latest code/test commit: **`4a5ff86`** (`test: prove child code allocation under real concurrency`).
-- Batch 2 commits: `0889fe5` (assignment), `1beaaa9` (assignment gate), `4a5ff86` (concurrency test).
+- Latest code/test commit: **`13c5c90`** (`test: add children and case authorization matrix`).
+- Batch 3 commits: `9c8f410` (admin case list/show), `58969aa` (branch-only case update), `3589916` (specialist visibility scope), `13c5c90` (security matrix).
+- Batch 2 commits: `0889fe5` (assignment), `1beaaa9` (assignment gate), `4a5ff86` (concurrency test), `fb3e021` (docs).
 - Batch 1 commits: `fe64cb4` (docs/tests), `37d4fc1` (children list/show), `fae4840` (case creation).
 - The commit that contains this handoff file is the latest `docs:` commit on `master`.
 - Verify the exact tip with:
@@ -55,6 +56,18 @@ One commit per task; no schema change and no migration in this batch.
 | `0889fe5` | `feat: assign a specialist to an unassigned case` |
 | `1beaaa9` | `feat: require an assigned specialist before clinical work` |
 | `4a5ff86` | `test: prove child code allocation under real concurrency` |
+| `fb3e021` | `docs: record Batch 2 assignment, gate, and concurrency baseline` |
+
+One commit per task; no schema change and no migration in this batch.
+
+### Batch 3 (2026-11-28)
+
+| Commit | Message |
+|---|---|
+| `9c8f410` | `feat: expose admin case listing and detail reads` |
+| `58969aa` | `feat: allow branch-only case updates with audit` |
+| `3589916` | `feat: scope case visibility to assigned specialists` |
+| `13c5c90` | `test: add children and case authorization matrix` |
 
 One commit per task; no schema change and no migration in this batch.
 
@@ -157,14 +170,12 @@ Two client decisions were approved and implemented.
   (422 via `ApiExceptionRenderer`) when `specialist_id` is NULL. `status` is
   never consulted. **Every future plan, goal, progress, report, and homework
   action MUST call it before touching case data** (DATABASE_DESIGN.md §6).
-- T-3.9 replaced its sequential-only evidence with a real concurrency test:
-  50 independent PHP processes, each on its own Postgres connection, generate
-  a code and insert a child row in `basma_noor_test`; all 50 `child_code` and
-  `sequence_number` values are distinct with no lost sequence updates. The
-  original sequential 50-code test remains. HTTP was not used because the
-  container runs PHP's built-in single-threaded server; this limitation is in
-  the test docblock. Probe cleanup runs on its own connection so committed rows
-  never leak into later tests.
+### Batch 3 — case reads, branch update, specialist visibility, and security matrix (2026-11-28)
+
+- **Admin case reads (`9c8f410` / T-3.12):** `GET /api/v1/cases` and `GET /api/v1/cases/{case}` behind `cases.view_all` with exact response allowlist, pagination (`per_page` 15/50), and filters (`child_id`, `branch_id`, `specialist_id`, `unassigned`, `status`); unknown filter keys are rejected with `422`.
+- **Branch-only case update (`58969aa` / T-3.12):** `PATCH /api/v1/cases/{case}` behind `cases.update` updates `branch_id` only and writes one `case.updated` audit row (no-op returns `200` with no audit row). `status` remains un-updatable (vocabulary unapproved, P-05); assignment/reassignment remain out of scope (D-024/D-054).
+- **Specialist visibility (`3589916` / T-3.15):** `CaseFile::scopeVisibleTo()` (explicit scope, never global) + `CaseFilePolicy::viewAny/view`. Actors with `cases.view_assigned` see only cases assigned to their specialist profile; foreign, unassigned, and soft-deleted cases return `404` on show and are excluded from list (even when filters are supplied). Actors with `cases.view_all` see all cases.
+- **Consolidated security matrix (`13c5c90` / T-3.15):** `tests/Feature/Children/ChildrenCaseSecurityTest.php` (72 tests / 277 assertions) covers all 8 children/cases endpoints across `SUPER_ADMIN`, `CO_ADMIN`, `CO_ADMIN` + individual deny, `SPECIALIST` (assigned / foreign / unassigned), `PARENT`, `RECEPTION`, inactive user, and unauthenticated — asserting exact status codes, no name fields in responses, and specialist scope isolation.
 
 ---
 
@@ -209,6 +220,14 @@ Case creation (T-3.12 create only):
 POST /api/v1/cases            # cases.create; always unassigned
 ```
 
+Case reads, branch update, and specialist visibility (T-3.12 / T-3.15):
+
+```text
+GET   /api/v1/cases           # cases.view_all (all) or cases.view_assigned (own only); per_page 15..50
+GET   /api/v1/cases/{case}    # cases.view_all (all) or cases.view_assigned (own only; 404 otherwise)
+PATCH /api/v1/cases/{case}    # cases.update; branch_id only (status/assignment rejected)
+```
+
 Case assignment (T-3.13 first assignment only):
 
 ```text
@@ -244,21 +263,18 @@ $case->requireAssigned();   // 422 CASE_NOT_ASSIGNED when specialist_id is NULL
 
 ---
 
-## 6. Test results (verified 2026-11-27)
+## 6. Test results (verified 2026-11-28)
 
 Environment: Docker `app` container, PostgreSQL 17, database forced to `basma_noor_test`.
 
 | Scope | Result |
 |---|---|
-| Full suite | **422 passed / 2,882 assertions** |
-| `tests/Feature/Children` | **38 passed / 433 assertions** (incl. the new 50-process concurrency test) |
-| `tests/Feature/Cases/AssignSpecialistTest.php` | **17 passed / 104 assertions** |
-| `tests/Feature/Cases/CaseAssignmentGateTest.php` | **4 passed / 15 assertions** |
-| `tests/Feature/Cases/CreateCaseTest.php` | 14 passed / 113 assertions (unchanged) |
+| Full suite | **532 passed / 3,383 assertions** |
+| `tests/Feature/Children/ChildrenCaseSecurityTest.php` | **72 passed / 277 assertions** |
+| `tests/Feature/Cases` | `CaseListingTest`, `CaseUpdateTest`, `CaseVisibilityTest`, `AssignSpecialistTest`, `CaseAssignmentGateTest`, `CreateCaseTest` all pass |
 | `tests/Feature/Import` | **54 passed / 389 assertions** (unchanged) |
-| `ChildRegistrationTest` | 21 passed (unlinked-child assertions unchanged) |
 | Database schema suite | `MigrationsTest`, `FreshInstallTest`, `SchemaScenariosTest` all pass |
-| Pint | **PASS — 222 files** |
+| Pint | **PASS — 231 files** |
 | `TestingEnvironmentTest` | passes (`current_database() = basma_noor_test`) |
 
 Commands:
@@ -270,9 +286,10 @@ docker compose exec -T app ./vendor/bin/pint --test
 docker compose exec -T app php artisan test tests/Feature/TestingEnvironmentTest.php
 ```
 
+Batch 3 baseline before `ChildrenCaseSecurityTest.php` was 460 passed / 3,106 assertions; Pint 230 files.
 Baseline before Batch 2 was 400 passed / 2,608 assertions; Pint 213 files.
 Batch 1 baseline was 377 passed / 2,440 assertions; Pint 203 files.
-The development database still shows `2026_11_25_000001_make_children_parent_id_nullable` as **Pending** (never migrated in Batch 2).
+The development database still shows `2026_11_25_000001_make_children_parent_id_nullable` as **Pending** (never migrated in Batch 3).
 
 ---
 
@@ -293,19 +310,14 @@ The development database still shows `2026_11_25_000001_make_children_parent_id_
 Known limitation: the delivered workbook is a **blank template**, so a real-data
 end-to-end import cannot be executed yet.
 
-Also open: P-03 (code edge cases), P-04 (whether to store the parent name at all).
+Also open: P-19 (child edit), reassignment (D-054), status vocabulary (P-05), P-01/P-29/P-32/P-04 (parent account/auth & parent name), P-03 (code edge cases), P-16 (notifications), P-07 (report hiding/replacement).
 
 ---
 
 ## 8. Exact recommended next action
 
-**Batch 2 closed** T-3.13 (first assignment), T-3.14 (assignment gate), and
-T-3.9 (real concurrency evidence). The next unblocked Gate D step is **D2.8b**
-(administrative case update — branch only) or the start of a clinical module,
-provided every such action calls `CaseFile::requireAssigned()` first.
-Reassignment, case listing, and a status workflow remain out of scope until
-explicitly approved (D-054 / P-05). Parent account creation/linking remains
-blocked by P-01/P-29/P-32/P-04.
+**Batch 3 closed** T-3.12 (admin case list/show + filters + branch-only update) and T-3.15 (specialist visibility + `ChildrenCaseSecurityTest` matrix). The next unblocked Gate D work is the start of a clinical module (Phase 4 Initial Assessment or Phase 5 Plans/Goals), provided every clinical action calls `CaseFile::requireAssigned()` first (D-024).
+Reassignment (D-054), case status workflow (P-05), and child edit (P-19) remain out of scope until explicitly approved. Parent account creation/linking remains blocked by P-01/P-29/P-32/P-04.
 
 1. Obtain the consent version/text, branch mapping, appointment vocabulary, and timezone
    policy from the client.
