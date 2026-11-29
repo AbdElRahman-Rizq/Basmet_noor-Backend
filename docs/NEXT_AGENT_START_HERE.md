@@ -334,3 +334,32 @@ Do **not**:
 - implement reassignment, case update/listing, or a status workflow without explicit approval (D-054 / P-05);
 - add a clinical action that skips `$case->requireAssigned()` (D-024);
 - edit historical migrations.
+
+---
+
+## 9. Local dev SUPER_ADMIN password (2026-11-29, Batch 5)
+
+**How the password is set today:** `SuperAdminSeeder` reads
+`config('basma.super_admin.*')`, which maps to env vars `SUPER_ADMIN_NAME`,
+`SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_MOBILE`, `SUPER_ADMIN_PASSWORD` (see
+`config/basma.php`). No password is hardcoded; if env is missing the seeder
+skips account creation. Re-seeding never rewrites an existing password.
+Local values live only in `.env` (gitignored); `.env.example` ships them empty.
+
+**Local-only snippet — set a known dev password (never commit, never seed):**
+
+```bash
+docker compose exec app php artisan tinker
+```
+
+```php
+$u = App\Models\User::where('email', 'super-admin@basma-noor.local')->firstOrFail();
+$u->forceFill(['password' => Illuminate\Support\Facades\Hash::make('<chosen-local-password>')])->save();
+```
+
+Then `POST /api/v1/login` with `{ "email": "super-admin@basma-noor.local", "password": "<chosen-local-password>" }`
+returns a Sanctum `admin-ui` token. This login endpoint is **PROVISIONAL pending
+P-32** (D-058) — email+password may change to mobile or both once the client decides.
+It is **SUPER_ADMIN only** and runs in local/testing only: outside those
+environments it answers the standard 404 `NOT_FOUND` envelope, and any other
+role gets the same generic 401 as a wrong password.

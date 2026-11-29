@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\ListChildrenController;
 use App\Http\Controllers\Api\V1\ListFunctionalScalesController;
 use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\ListReinforcersController;
+use App\Http\Controllers\Api\V1\LoginController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\PreviewWorkbookImportController;
@@ -39,6 +40,7 @@ use App\Http\Controllers\Api\V1\UpdateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateReinforcerController;
 use App\Http\Controllers\Api\V1\UpdateSpecialistController;
 use App\Http\Controllers\Api\V1\UpdateUserPermissionsController;
+use App\Http\Middleware\EnsureProvisionalLoginEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\AssessmentQuestion;
 use App\Models\Branch;
@@ -68,6 +70,12 @@ Route::get('/health', function () {
         'version' => '1.0.0',
     ], 'Service is healthy');
 });
+
+// PROVISIONAL pending P-32 — see docs/PENDING_REQUIREMENTS.md; identifier may change (email/mobile/both).
+// The guard runs first and returns the standard 404 outside local/testing, so the
+// endpoint is indistinguishable from a missing route in production (D-058).
+Route::post('/login', LoginController::class)
+    ->middleware([EnsureProvisionalLoginEnabled::class, 'throttle:login']);
 
 // Every authenticated route also rejects inactive accounts (D-055), even when
 // the request carries a token that was issued before deactivation.

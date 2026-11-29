@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\ApiResponse;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\License;
 use Dedoc\Scramble\Support\Generator\MediaType;
@@ -12,7 +13,10 @@ use Dedoc\Scramble\Support\Generator\Types\BooleanType;
 use Dedoc\Scramble\Support\Generator\Types\MixedType;
 use Dedoc\Scramble\Support\Generator\Types\ObjectType;
 use Dedoc\Scramble\Support\Generator\Types\StringType;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -32,6 +36,26 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->restrictApiDocumentation();
         $this->enrichApiDocumentation();
+        $this->configureLoginRateLimit();
+    }
+
+    /**
+     * Provisional login throttle (T-2.1 pending P-32): 5 attempts per minute
+     * keyed by the submitted email and client IP.
+     */
+    private function configureLoginRateLimit(): void
+    {
+        RateLimiter::for('login', function (Request $request) {
+            $key = mb_strtolower((string) $request->input('email')).'|'.$request->ip();
+
+            return Limit::perMinute(5)
+                ->by($key)
+                ->response(fn () => ApiResponse::error(
+                    'TOO_MANY_ATTEMPTS',
+                    'Too many login attempts. Please try again later.',
+                    429,
+                ));
+        });
     }
 
     /**

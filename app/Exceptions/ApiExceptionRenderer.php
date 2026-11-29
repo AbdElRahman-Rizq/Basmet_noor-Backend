@@ -8,6 +8,7 @@ use App\Support\ApiResponse;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -89,6 +90,10 @@ final class ApiExceptionRenderer
                 405,
             ),
 
+            // Custom throttle/limiter responses already carry the final
+            // envelope; pass them through instead of re-wrapping as 500.
+            $e instanceof HttpResponseException => self::passthroughResponse($e),
+
             $e instanceof ThrottleRequestsException => ApiResponse::error(
                 'TOO_MANY_REQUESTS',
                 'Too many requests. Please try again later.',
@@ -103,6 +108,21 @@ final class ApiExceptionRenderer
 
             default => self::serverError($e),
         };
+    }
+
+    private static function passthroughResponse(HttpResponseException $e): JsonResponse
+    {
+        $response = $e->getResponse();
+
+        if ($response instanceof JsonResponse) {
+            return $response;
+        }
+
+        return ApiResponse::error(
+            self::codeForStatus($response->getStatusCode()),
+            'Request failed.',
+            $response->getStatusCode(),
+        );
     }
 
     private static function serverError(Throwable $e): JsonResponse
