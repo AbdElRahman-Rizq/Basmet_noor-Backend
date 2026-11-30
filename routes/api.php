@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\ListChildrenController;
 use App\Http\Controllers\Api\V1\ListFunctionalScalesController;
 use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\ListReinforcersController;
+use App\Http\Controllers\Api\V1\ListSpecialistsController;
 use App\Http\Controllers\Api\V1\LoginController;
 use App\Http\Controllers\Api\V1\LogoutController;
 use App\Http\Controllers\Api\V1\MeController;
@@ -49,6 +50,7 @@ use App\Models\Child;
 use App\Models\FunctionalScale;
 use App\Models\KnowledgeSource;
 use App\Models\ReinforcerCatalog;
+use App\Models\Specialist;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
@@ -88,6 +90,11 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:createSpecialist,'.User::class)
         ->post('/specialists', CreateSpecialistController::class);
+
+    // Picker data for first assignment (T-3.13). Same permission and the same
+    // eligibility scope as the assign endpoint, so both agree by construction.
+    Route::middleware('can:viewAny,'.Specialist::class)
+        ->get('/specialists', ListSpecialistsController::class);
 
     Route::middleware('can:updateSpecialist,specialist')
         ->patch('/specialists/{specialist}', UpdateSpecialistController::class);

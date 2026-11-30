@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,25 @@ class Specialist extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The single eligibility rule for case assignment (T-3.13 / D2.10).
+     *
+     * A specialist can be assigned only when the specialists row is not
+     * soft-deleted and its user is an active, non-deleted SPECIALIST. The
+     * assign action and the picker list both build on this scope, so the two
+     * definitions cannot drift apart.
+     *
+     * @param  Builder<Specialist>  $query
+     * @return Builder<Specialist>
+     */
+    public function scopeEligibleForAssignment(Builder $query): Builder
+    {
+        return $query->whereHas('user', function (Builder $user): void {
+            $user->where('is_active', true)
+                ->whereHas('role', fn (Builder $role) => $role->where('name', Role::SPECIALIST));
+        });
     }
 
     public function cases(): HasMany

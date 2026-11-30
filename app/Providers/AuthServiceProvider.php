@@ -9,6 +9,7 @@ use App\Models\Child;
 use App\Models\FunctionalScale;
 use App\Models\KnowledgeSource;
 use App\Models\ReinforcerCatalog;
+use App\Models\Specialist;
 use App\Models\User;
 use App\Policies\AssessmentQuestionPolicy;
 use App\Policies\BranchPolicy;
@@ -17,6 +18,7 @@ use App\Policies\ChildPolicy;
 use App\Policies\FunctionalScalePolicy;
 use App\Policies\KnowledgeSourcePolicy;
 use App\Policies\ReinforcerCatalogPolicy;
+use App\Policies\SpecialistPolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -39,6 +41,7 @@ class AuthServiceProvider extends ServiceProvider
         Gate::policy(AssessmentQuestion::class, AssessmentQuestionPolicy::class);
         Gate::policy(FunctionalScale::class, FunctionalScalePolicy::class);
         Gate::policy(ReinforcerCatalog::class, ReinforcerCatalogPolicy::class);
+        Gate::policy(Specialist::class, SpecialistPolicy::class);
 
         Gate::before(function (?User $user, string $ability): ?bool {
             if ($user === null || $user->trashed() || ! $user->is_active) {

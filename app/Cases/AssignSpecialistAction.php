@@ -5,7 +5,6 @@ namespace App\Cases;
 use App\Audit\AuditLogger;
 use App\Exceptions\CaseAssignmentException;
 use App\Models\CaseFile;
-use App\Models\Role;
 use App\Models\Specialist;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -19,8 +18,8 @@ use Illuminate\Support\Facades\DB;
  * scope (D-054) and is rejected with CASE_ALREADY_ASSIGNED. The case row is
  * locked so two concurrent requests cannot both pass the unassigned check.
  *
- * The target must be a non-deleted specialists row whose user is an active,
- * non-deleted SPECIALIST. The assignment triple and one `case.assigned` audit
+ * The target must satisfy Specialist::eligibleForAssignment() — the same rule
+ * the picker list uses. The assignment triple and one `case.assigned` audit
  * row are written in a single transaction.
  */
 final class AssignSpecialistAction
@@ -48,19 +47,11 @@ final class AssignSpecialistAction
             }
 
             $specialist = Specialist::query()
-                ->with('user.role')
+                ->eligibleForAssignment()
                 ->whereKey($specialistId)
                 ->first();
 
-            $specialistUser = $specialist?->user;
-
-            if (
-                $specialist === null
-                || $specialistUser === null
-                || $specialistUser->trashed()
-                || ! $specialistUser->is_active
-                || $specialistUser->role?->name !== Role::SPECIALIST
-            ) {
+            if ($specialist === null) {
                 throw CaseAssignmentException::specialistNotEligible();
             }
 
