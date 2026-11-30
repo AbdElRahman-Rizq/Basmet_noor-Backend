@@ -22,7 +22,11 @@
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <!-- Dotenv populates $_SERVER in the parent artisan process and Laravel's
+             env() reads $_SERVER before $_ENV, so <env> alone cannot override the
+             file store during tests. This keeps rate-limiter hits test-local. -->
+        <server name="CACHE_STORE" value="array" force="true"/>
         <env name="DB_CONNECTION" value="pgsql" force="true"/>
         <env name="DB_DATABASE" value="basma_noor_test" force="true"/>
         <env name="DB_URL" value="" force="true"/>

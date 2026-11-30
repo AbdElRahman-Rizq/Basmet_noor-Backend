@@ -15,7 +15,15 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: 'api/v1',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // API guests must never be redirected to a named web login route.
+        // The API is stateless and has no `login` route, so the framework's
+        // default redirect throws RouteNotFoundException (500) for requests
+        // without `Accept: application/json`. Returning null makes the
+        // exception renderer emit the standard 401 UNAUTHENTICATED envelope
+        // (D-059); web requests keep their previous redirect behaviour.
+        $middleware->redirectGuestsTo(
+            fn (Request $request) => $request->is('api/*') ? null : route('login'),
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
