@@ -21,15 +21,26 @@ uses(RefreshDatabase::class);
  * across independent database connections is used instead. The sequential
  * fifty-code coverage in ChildCodeGeneratorTest is kept.
  *
- * Cleanup runs in a separate process: deletes made inside the RefreshDatabase
- * transaction would be rolled back, leaving committed probe rows behind.
+ * Cleanup: deletes made inside the RefreshDatabase transaction would be rolled
+ * back, so probe rows are removed on an independent PDO connection (raw PDO,
+ * no Laravel boot, no child process). Sweeping happens before the assertions
+ * (recovering rows left by an interrupted earlier run), in a `finally`
+ * (normal and failing runs), and in `afterEach` (failures before the `try`).
+ * A hard kill cannot run PHP at all, so the start-of-test sweep is what
+ * recovers those rows on the next run.
  */
 function d39Environment(): array
 {
+    $connection = config('database.connections.pgsql');
+
     return [
         'APP_ENV' => 'testing',
         'DB_CONNECTION' => 'pgsql',
+        'DB_HOST' => (string) $connection['host'],
+        'DB_PORT' => (string) $connection['port'],
         'DB_DATABASE' => 'basma_noor_test',
+        'DB_USERNAME' => (string) $connection['username'],
+        'DB_PASSWORD' => (string) $connection['password'],
         'DB_URL' => '',
         'CACHE_STORE' => 'array',
         'SESSION_DRIVER' => 'array',
@@ -39,11 +50,30 @@ function d39Environment(): array
 
 function d39CleanupProbeRows(): void
 {
-    Process::path(base_path())
-        ->env(d39Environment())
-        ->run([PHP_BINARY, 'tests/Support/cleanup_concurrent_child_code.php'])
-        ->throw();
+    // Direct PDO, not a child process: spawning PHP while fifty PHP processes
+    // are winding down is exactly what used to blow the cleanup timeout. One
+    // committed DELETE on an independent connection is fast at any load, and
+    // the `*_test` guard makes it impossible to touch the development database.
+    $connection = config('database.connections.pgsql');
+    $database = (string) $connection['database'];
+
+    if (! str_ends_with($database, '_test')) {
+        throw new RuntimeException('Refusing to clean a non-test database: '.$database);
+    }
+
+    $pdo = new PDO(
+        sprintf('pgsql:host=%s;port=%s;dbname=%s', $connection['host'], $connection['port'], $database),
+        (string) $connection['username'],
+        (string) $connection['password'],
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+    );
+
+    $pdo->exec("delete from children where child_code like 'QAZA%'");
 }
+
+// Belt and braces: the `finally` inside the test covers normal/failing runs,
+// this covers a failure thrown before the `try` is entered.
+afterEach(fn () => d39CleanupProbeRows());
 
 it('allocates fifty distinct child codes across fifty concurrent processes', function () {
     $concurrency = 50;
@@ -57,7 +87,10 @@ it('allocates fifty distinct child codes across fifty concurrent processes', fun
         for ($i = 0; $i < $concurrency; $i++) {
             $processes[] = Process::path(base_path())
                 ->env(d39Environment())
-                ->timeout(120)
+                // 50 PHP boots share 4 vCPUs and a bind-mounted filesystem;
+                // 120s was too tight on slower machines and caused false
+                // timeouts (and leaked rows) rather than surfacing a bug.
+                ->timeout(300)
                 ->start([PHP_BINARY, 'tests/Support/concurrent_child_code.php']);
         }
 
