@@ -1041,6 +1041,11 @@ effective = (role_permissions ∪ grants) − denies
 
 **المرجع:** `PENDING_REQUIREMENTS.md P-32` · `GATE_D_EXECUTION_PLAN.md T-2.1/D0.4`.
 
+**ملاحظة (2026-11-30 — D-060):** حُسم P-32: دخول الموظفين بـ `email` + `password`،
+و`mobile` ليس معرّف دخول. لذلك أصبح سلوك D-058 هو **التصميم المقصود** لا مجرد حل
+مؤقت، مع بقاء نطاقه الحالي في الكود (SUPER_ADMIN فقط، local/testing فقط، 404 في
+الإنتاج) حتى مهمة لاحقة تزيل وسم PROVISIONAL وتوسّعه لأدوار الموظفين. لا يُعاد فتح D-058.
+
 ## D-059 — طلبات API غير المصادَقة تعيد 401 JSON دائمًا
 
 **التاريخ:** 2026-11-30 · **الحالة:** ✅ **معتمد** — سلوك ثابت للـ API.
@@ -1061,3 +1066,195 @@ effective = (role_permissions ∪ grants) − denies
 - `GuestAuthenticationTest` يثبت السلوك بوجود ترويسة Accept وغيابها.
 
 **المرجع:** `bootstrap/app.php` · `tests/Feature/Api/GuestAuthenticationTest.php`.
+
+## D-060 — دخول الموظفين والأخصائيين بـ email + password (P-32)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ✅ **معتمد** — معرّف الدخول محسوم؛ التنفيذ الكامل في مهمة لاحقة.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**السياق:** ظل P-32 مفتوحًا بين `email` و`mobile`، وشُحن D-058 دخولًا مؤقتًا
+(`email` + `password`، SUPER_ADMIN فقط، local/testing فقط، 404 في الإنتاج) لفتح واجهة الأدمن.
+
+**القرار:**
+- الدخول للـ Staff/Specialist بـ **`email` + `password`**.
+- **`mobile` ليس معرّف دخول للموظفين**؛ يبقى حقل بيانات/تواصل.
+- لا تسجيل ذاتي ولا دخول لولي الأمر من هذا المسار؛ هذا للموظفين فقط.
+- D-058 يبقى سجلًا تاريخيًا، وسلوكه هو **التصميم المقصود** الآن.
+
+**العواقب:**
+- **لا تغيير كود في هذه الدفعة.** المهمة اللاحقة تزيل وسم PROVISIONAL وتوسّع الدخول
+  لأدوار الموظفين؛ حتى ذلك الحين يبقى النطاق الحالي كما هو في الكود.
+- P-32 مغلق كسؤال معرّف دخول؛ لا يفتح سؤالًا جديدًا.
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-32` · `DECISIONS.md D-058` · `GATE_D_EXECUTION_PLAN.md T-2.1/D0.4`.
+
+## D-061 — دخول ولي الأمر: الخيار B (mobile + password) ومفتاح المطابقة ما زال مفتوحًا (P-01)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ✅ **جزئيًا معتمد** — الخيار محسوم، مفتاح المطابقة ما زال مفتوحًا.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**السياق:** كان P-01 يمنع بناء `ParentAuthController` واختبارات العزل بالكامل.
+
+**القرار:**
+- دخول ولي الأمر: **الخيار B** = `mobile` + `password`.
+- `mobile` وحده **ليس** مفتاح الهوية ولا مفتاح المطابقة؛ **D-044 لم يتغير**.
+- **مفتاح المطابقة/Find-or-Create ما زال مفتوحًا**: كيف نكتشف حسابًا قائمًا عند تسجيل
+  طفل آخر؟ هل `mobile` فريد؟ وماذا يحدث إذا غيّر ولي الأمر رقمه؟
+- لا uniqueness على `mobile` ولا Find-or-Create قبل حسم المفتاح.
+
+**العواقب:**
+- شكل المصادقة معروف (`mobile` + `password`)، لكن لا يُبنى `ParentAuthController` في هذه الدفعة.
+- إعادة تعيين كلمة المرور عبر SMS تبقى لاحقًا (تحتاج مزود SMS).
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-01` · `DECISIONS.md D-044` · `D-062`.
+
+## D-062 — إنشاء حساب ولي الأمر: الاستقبال ينشئه — التوقيت والتسليم مفتوحان (P-29)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ⚠️ **جزئيًا معتمد** — الجهة محسومة، التفاصيل مفتوحة.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**السياق:** P-29 يسأل مَن ينشئ حساب ولي الأمر وكيف تُسلَّم بيانات الدخول.
+
+**القرار:**
+- **الاستقبال** هو من ينشئ حساب ولي الأمر.
+
+**يبقى مفتوحًا (لا يُفترض):**
+- هل يُنشأ الحساب **تلقائيًا عند تسجيل أول طفل** أم **يدويًا**؟
+- **كيف تُسلَّم بيانات الدخول** لولي الأمر؟ وهل يوجد تفعيل هاتفي؟
+
+**العواقب:**
+- لا يُبنى تدفق إنشاء الحساب أو تسليم بياناته قبل حسم البندين أعلاه.
+- يتقاطع مع P-01 (`mobile` + `password`) وP-32 (`email` للموظفين فقط).
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-29` · `DECISIONS.md D-061` · `D-057`.
+
+## D-063 — اسم ولي الأمر لا يُخزَّن؛ الإقرارات تُسجَّل لكل نوع مع النسخة (P-04)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ⛔ **جزء متبقٍّ** — تمثيل الرفض مفتوح للتحقق.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**السياق:** سأل P-04 هل يُخزَّن اسم ولي الأمر، وهل يُسجَّل في `audit_logs`.
+
+**القرار:**
+- **لا يُخزَّن اسم ولي الأمر** في قاعدة البيانات، ولا يُستخدم `users.name` له.
+- الاستقبال يتولى أوراق الإقرار، والنظام يسجّل **كل إقرار لكل نوع** مع نسخة الإقرار.
+- هيكل **D-050 لا يتغير**: ثلاثة أنواع إقرار، `consent_version` + `consent_text_snapshot`،
+  بلا migration جديدة.
+
+**مفتوح للتحقق (لا يُفترض):**
+- كيف يُمثَّل **الرفض («لا»)** داخل شكل `child_consents` الحالي مع منع UPDATE/DELETE؟
+  (الشكل الحالي يسجّل القبول فقط: `accepted_at` غير nullable، وunique على `child_id + consent_type_id`.)
+- لا migration ولا تغيير schema لهذا البند دون قرار صريح جديد.
+
+**العواقب:**
+- توليد الكود يستمر في استخدام `parent_name` كمدخل مؤقت (D-056) بلا تخزين.
+- لا تغيير كود في هذه الدفعة.
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-04` · `DECISIONS.md D-046` · `D-050` · `D-056`.
+
+## D-064 — تعديل بيانات الطفل: children.update + تدقيق + مفتاح مستقل للتحقق من الهوية (P-19)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ✅ **معتمد** — مع تحقق واحد على اسم مفتاح الصلاحية.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**السياق:** كان P-19 يمنع أي endpoint لتعديل بيانات الطفل (T-3.11 محظورة).
+
+**القرار:**
+- التعديل متاح لـ **CO_ADMIN وSUPER_ADMIN** عبر `children.update`.
+- **كل تعديل يُدقَّق** في `audit_logs`.
+- **`child_code` و`sequence_number` لا يتغيران أبدًا.**
+- الحقول القابلة للتعديل: `age` (مع تحديث `age_recorded_at`)، `nationality`، `neighborhood`.
+- **`identity_verified`**: يعدّله **الاستقبال** بعد التسجيل عبر مفتاح صلاحية مستقل
+  **`children.verify_identity`**، مُدقَّق، ومنفصل عن `children.update`.
+- **إعادة ربط ولي الأمر مستبعدة** من هذا البند (تبقى P-01/P-29).
+- **الحذف النهائي خارج V1** (D-051).
+
+**للتحقق (ليس سؤال عميل):**
+- `children.update` موجود في `RolePermissionSeeder`؛ `children.verify_identity` غير موجود
+  ويُثبَّت اسمه مقابل المفاتيح الموجودة قبل التنفيذ.
+
+**العواقب:**
+- لا تغيير كود ولا migration في هذه الدفعة؛ التنفيذ في مهمة لاحقة.
+- T-3.11 كانت محظورة حتى القرار؛ التنفيذ الكودي لاحقًا.
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-19` · `DECISIONS.md D-051` · `D-055`.
+
+## D-065 — صلاحيات RECEPTION: اعتماد توصية المستند + مفتاح التحقق (P-02)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ✅ **معتمد بالافتراض** — defaulted by the owner to the doc recommendation.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**التوصية المعتمدة (منقولة):** «`children.create`, `parents.manage`, `appointments.*`, `consents.record`, `children.view_all` — بدون خطط/أهداف/تقارير/audit.»
+
+**القرار:**
+- تُمنح RECEPTION الصلاحيات أعلاه كما هي.
+- يُضاف إليها مفتاح التحقق من الهوية `children.verify_identity` من D-064.
+- لا خطط/أهداف/تقارير/audit.
+
+**العواقب:**
+- لا تغيير كود ولا seeder في هذه الدفعة؛ الربط في مهمة لاحقة.
+- `consents.record` تبقى Reserved (غير ممنوحة افتراضيًا في الـ seeder) حتى تنفيذ هذا القرار.
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-02` · `DECISIONS.md D-064`.
+
+## D-066 — الحالات الحدّية لكود الطفل: اعتماد الافتراضات 1 و2 و3 و5 (P-03)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ⚠️ **جزئيًا معتمد** — البندان 4 و6 ما زالا مفتوحين.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**التوصية المعتمدة (منقولة):** «الافتراضي المقترح» في جدول P-03:
+- #1 «رفض + fallback يدوي».
+- #2 «تجاهل غير الحروف ثم أخذ أول حرفين».
+- #3 «مقترح: نعم + audit» — يُسمح بإدخال `initials` يدويًا (حرفان A–Z) مع تدقيق.
+- #5 «ممنوع إظهار الاسم» في رسالة الخطأ.
+
+**يبقى مفتوحًا:**
+- #4 «**مَن يملك الـ fallback اليدوي؟** هل تكفي `children.create` أم صلاحية منفصلة؟»
+  → لذلك **الـ fallback اليدوي لا يُبنى** الآن.
+- #6 «هل يُقبل اسم مختلط عربي/إنجليزي رغم تأكيد الإنجليزية؟»
+
+**العواقب:**
+- لا تغيير كود في هذه الدفعة؛ شكل الأكواد الجديدة يتغير فقط لاحقًا، والأكواد القديمة لا تُعدّل.
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-03` · `DECISIONS.md D-041` · `D-056`.
+
+## D-067 — محتوى أسئلة التقييم المبدئي: إدارة عبر API أو Seeder من الملف (P-10)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ✅ **معتمد بالافتراض** — defaulted by the owner to the doc recommendation.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**التوصية المعتمدة (منقولة):** «بناء إدارة الأسئلة + السماح للإدارة بإدخالها، أو إرسال الملف لإضافته في Seeder.»
+
+**القرار:**
+- الأسئلة تُدار عبر API الإدارة، أو تُضاف في Seeder من ملف `استمارة التقييم.pdf` عند تسليمه.
+- لا محتوى أسئلة مُختلق في الكود أو الـ Seeder.
+
+**العواقب:**
+- API إدارة الأسئلة موجود (Batch 4)؛ لا تغيير كود في هذه الدفعة.
+- Seeding ينتظر تسليم الملف.
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-10`.
+
+## D-068 — لغة رسائل الـ API: مفاتيح إنجليزية + رسائل عربية (P-23)
+
+**التاريخ:** 2026-11-30 · **الحالة:** ✅ **معتمد بالافتراض** — defaulted by the owner to the doc recommendation.
+
+**SOURCE:** Decided 2026-11-30 by the project owner acting as the client's decision-maker, relayed in chat; client written confirmation not yet on file.
+
+**التوصية المعتمدة (منقولة):** «مفاتيح إنجليزية + رسائل عربية.»
+
+**القرار:**
+- مفاتيح الاستجابة/الأخطاء بالإنجليزية، ونصوص الرسائل بالعربية.
+
+**العواقب:**
+- لا تغيير كود في هذه الدفعة؛ أي توحيد لاحق يتبع هذا القرار.
+
+**المرجع:** `PENDING_REQUIREMENTS.md P-23`.
