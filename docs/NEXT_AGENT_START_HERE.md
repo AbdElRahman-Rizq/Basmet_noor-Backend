@@ -1,14 +1,16 @@
 # NEXT AGENT — START HERE
 
 **Project:** Basmat Nour ERP/CRM (بصمة نور)
-**Date prepared:** 2026-11-28 (Batch 3)
+**Date prepared:** 2026-11-30 (Batch 5)
 **Branch:** `master`
 
 ---
 
 ## 1. Current Git HEAD
 
-- Latest code/test commit: **`13c5c90`** (`test: add children and case authorization matrix`).
+- Latest code/test commit: **`264492d`** (`test: clean up concurrency probe rows`).
+- Batch 5 commits: `fb9faad` (provisional super-admin login), `3763c93` (401 JSON for API guests without Accept), `41ec33f` (specialists list), `264492d` (self-cleaning concurrency test).
+- Batch 4 commits: `e92f0a4` (assessment questions), `4e33eea` (functional scales), `8ce00bc` (reinforcer catalog), `8116673` (roadmap docs).
 - Batch 3 commits: `9c8f410` (admin case list/show), `58969aa` (branch-only case update), `3589916` (specialist visibility scope), `13c5c90` (security matrix).
 - Batch 2 commits: `0889fe5` (assignment), `1beaaa9` (assignment gate), `4a5ff86` (concurrency test), `fb3e021` (docs).
 - Batch 1 commits: `fe64cb4` (docs/tests), `37d4fc1` (children list/show), `fae4840` (case creation).
@@ -68,6 +70,29 @@ One commit per task; no schema change and no migration in this batch.
 | `58969aa` | `feat: allow branch-only case updates with audit` |
 | `3589916` | `feat: scope case visibility to assigned specialists` |
 | `13c5c90` | `test: add children and case authorization matrix` |
+
+One commit per task; no schema change and no migration in this batch.
+
+### Batch 4 (2026-11-29)
+
+| Commit | Message |
+|---|---|
+| `e92f0a4` | `feat: assessment questions CRUD` |
+| `4e33eea` | `feat: functional scales CRUD` |
+| `8ce00bc` | `feat: reinforcer catalog CRUD` |
+| `8116673` | `docs: mark Batch 4 catalog tasks complete in roadmap` |
+
+One commit per task; no schema change and no migration in this batch.
+
+### Batch 5 (2026-11-29 → 2026-11-30)
+
+| Commit | Message |
+|---|---|
+| `fb9faad` | `feat: add provisional super-admin login for local development` |
+| `3763c93` | `fix: 401 json for api guests without accept header` |
+| `41ec33f` | `feat: specialists list endpoint` |
+| `264492d` | `test: clean up concurrency probe rows` |
+| latest `docs:` commit | Handoff after Batch 5 |
 
 One commit per task; no schema change and no migration in this batch.
 
@@ -232,7 +257,35 @@ Case assignment (T-3.13 first assignment only):
 
 ```text
 POST /api/v1/cases/{case}/assign-specialist   # cases.assign_specialist
+GET  /api/v1/specialists                      # cases.assign_specialist; picker data
 ```
+
+The specialists list returns only `{ id, name }`, ordered by name, with no
+pagination (the picker needs the complete set). It shares
+`Specialist::eligibleForAssignment()` with the assign action, so the list can
+never offer someone the action would reject.
+
+Batch 4 reference catalogs (no hard delete; `is_active` deactivation only):
+
+```text
+GET|POST      /api/v1/assessment-questions      # assessments.manage_questions
+GET|PATCH     /api/v1/assessment-questions/{id}
+GET|POST      /api/v1/functional-scales         # assessments.manage_scales
+GET|PATCH     /api/v1/functional-scales/{id}
+GET|POST      /api/v1/reinforcers               # assessments.manage_reinforcers
+GET|PATCH     /api/v1/reinforcers/{id}
+```
+
+Provisional staff login (D-058, **PROVISIONAL pending P-32**):
+
+```text
+POST /api/v1/login   # email + password -> Sanctum token "admin-ui"
+                     # SUPER_ADMIN only; local/testing only; 404 elsewhere
+```
+
+API guests always receive `401 UNAUTHENTICATED` JSON — including requests with
+no `Accept: application/json` header — because `redirectGuestsTo` returns null
+for `api/*` and the framework's `login` redirect can never fire.
 
 Clinical gate (no endpoint yet; called from every future clinical action):
 
@@ -244,7 +297,9 @@ $case->requireAssigned();   // 422 CASE_NOT_ASSIGNED when specialist_id is NULL
 
 - Only `resources/views/welcome.blade.php` + Vite/Tailwind. **No import UI.**
 - UI proposal (no code): `docs/IMPORT_UI_TECHNICAL_PROPOSAL.md`.
-- Staff authentication endpoint **does not exist** (P-32), so a browser UI cannot be used yet.
+- Staff authentication: only the **provisional SUPER_ADMIN login** (D-058) exists.
+  Full staff login is still blocked by P-32 (identifier undecided), and the
+  provisional endpoint is disabled (404) outside local/testing.
 
 ### Documentation
 
@@ -263,33 +318,42 @@ $case->requireAssigned();   // 422 CASE_NOT_ASSIGNED when specialist_id is NULL
 
 ---
 
-## 6. Test results (verified 2026-11-28)
+## 6. Test results (verified 2026-11-30)
 
 Environment: Docker `app` container, PostgreSQL 17, database forced to `basma_noor_test`.
 
 | Scope | Result |
 |---|---|
-| Full suite | **532 passed / 3,383 assertions** |
-| `tests/Feature/Children/ChildrenCaseSecurityTest.php` | **72 passed / 277 assertions** |
-| `tests/Feature/Cases` | `CaseListingTest`, `CaseUpdateTest`, `CaseVisibilityTest`, `AssignSpecialistTest`, `CaseAssignmentGateTest`, `CreateCaseTest` all pass |
-| `tests/Feature/Import` | **54 passed / 389 assertions** (unchanged) |
-| Database schema suite | `MigrationsTest`, `FreshInstallTest`, `SchemaScenariosTest` all pass |
-| Pint | **PASS — 231 files** |
+| Full suite (split) | **590 passed / 3,732 assertions** (536 non-Import + 54 Import) |
+| Non-Import groups | **536 passed / 3,343 assertions** |
+| `tests/Feature/Import` | **54 passed / 389 assertions** |
+| `tests/Feature/Api/GuestAuthenticationTest.php` | **5 passed / 23 assertions** |
+| `tests/Feature/Admin/ListSpecialistsTest.php` | **5 passed / 16 assertions** |
+| `tests/Feature/Auth/LoginTest.php` | **15 passed / 55 assertions** |
+| `ChildCodeConcurrencyTest` | passes (50 real processes, ~5 min on this host) |
+| Pint | **PASS — 269 files** |
 | `TestingEnvironmentTest` | passes (`current_database() = basma_noor_test`) |
 
 Commands:
 
 ```bash
-docker compose exec -T app php artisan test
+docker compose exec -T app php artisan test tests/Unit tests/Feature/Api \
+  tests/Feature/Auth tests/Feature/Cases tests/Feature/Children \
+  tests/Feature/Organization tests/Feature/Assessments tests/Feature/Admin \
+  tests/Feature/Authorization tests/Feature/Privacy tests/Feature/Storage \
+  tests/Feature/Database tests/Feature/Audit
 docker compose exec -T app php artisan test tests/Feature/Import
 docker compose exec -T app ./vendor/bin/pint --test
 docker compose exec -T app php artisan test tests/Feature/TestingEnvironmentTest.php
 ```
 
-Batch 3 baseline before `ChildrenCaseSecurityTest.php` was 460 passed / 3,106 assertions; Pint 230 files.
-Baseline before Batch 2 was 400 passed / 2,608 assertions; Pint 213 files.
-Batch 1 baseline was 377 passed / 2,440 assertions; Pint 203 files.
-The development database still shows `2026_11_25_000001_make_children_parent_id_nullable` as **Pending** (never migrated in Batch 3).
+The suite is split because one `php artisan test` process reproducibly dies at
+`WorkbookImportSecurityTest` with "Premature end of PHP process" (the container's
+128M process limit), not because of an assertion failure.
+
+Batch 5 baseline before this part: 580 passed / 3,671 assertions; Pint 266 files.
+Batch 3 baseline was 460 passed / 3,106 assertions; Pint 230 files.
+The development database still shows `2026_11_25_000001_make_children_parent_id_nullable` as **Pending** (never migrated).
 
 ---
 
@@ -309,6 +373,17 @@ The development database still shows `2026_11_25_000001_make_children_parent_id_
 
 Known limitation: the delivered workbook is a **blank template**, so a real-data
 end-to-end import cannot be executed yet.
+
+### Open items added in Batch 5
+
+- **P-32 is still open.** The shipped `POST /api/v1/login` is provisional:
+  SUPER_ADMIN only, local/testing only, production returns 404. The final staff
+  identifier (email / mobile / both) and the full login flow are still the
+  client's decision; `docs/DECISIONS.md` D-058 records the temporary scope.
+- **`BranchPolicy::viewAny` permission key is unverified.** It currently checks
+  `branches.view` (see `app/Policies/BranchPolicy.php`); confirm that this is the
+  intended catalogue key (vs. a `branches.view_all`-style key) before branch
+  management is exposed in the admin UI.
 
 Also open: P-19 (child edit), reassignment (D-054), status vocabulary (P-05), P-01/P-29/P-32/P-04 (parent account/auth & parent name), P-03 (code edge cases), P-16 (notifications), P-07 (report hiding/replacement).
 
@@ -363,3 +438,46 @@ P-32** (D-058) — email+password may change to mobile or both once the client d
 It is **SUPER_ADMIN only** and runs in local/testing only: outside those
 environments it answers the standard 404 `NOT_FOUND` envelope, and any other
 role gets the same generic 401 as a wrong password.
+
+---
+
+## 10. Batch 5 summary (2026-11-29 → 2026-11-30)
+
+Batch 5 unblocked the admin UI without deciding P-32 and hardened two weak spots
+found along the way.
+
+### 10.1 Provisional super-admin login (`fb9faad`)
+- `POST /api/v1/login` accepts `{ email, password }` and returns a Sanctum
+  `admin-ui` token. Rate limited 5/minute per `email|ip` (429 `TOO_MANY_ATTEMPTS`).
+- Every credential failure — unknown email, wrong password, inactive account,
+  non-SUPER_ADMIN role — returns the identical 401 `INVALID_CREDENTIALS` body.
+- `features.provisional_login_enabled` defaults to true only in local/testing;
+  `EnsureProvisionalLoginEnabled` aborts with 404 elsewhere, so production is
+  indistinguishable from a missing route. The guard is attached to `/login` only.
+- `last_login_at` is written only after a successful login.
+
+### 10.2 API guests always get 401 JSON (`3763c93`)
+- `redirectGuestsTo` returns null for `api/*`; a protected request without
+  `Accept: application/json` used to 500 with "Route [login] not defined".
+- Web behaviour is unchanged; `POST /login` keeps its 404/401/422/429 behaviour.
+- `phpunit.xml` now forces `CACHE_STORE=array` through `<server>` as well as
+  `<env>`: tests were silently using the file cache, so rate-limiter hits leaked
+  between runs and throttle tests failed on a second run.
+
+### 10.3 Specialists picker (`41ec33f`)
+- `GET /api/v1/specialists` (auth + `cases.assign_specialist`) returns
+  `[{ id, name }]` ordered by name, with no pagination.
+- Eligibility is `Specialist::eligibleForAssignment()` — the same scope the
+  assign action uses — so the list and the action cannot drift.
+
+### 10.4 Self-cleaning concurrency test (`264492d`)
+- Probe rows (`QAZA%`) are deleted on an independent PDO connection before the
+  test, in `finally`, and in `afterEach`; the cleanup refuses non-`*_test` DBs.
+- Replaced the subprocess-based cleanup (which itself timed out under load) and
+  raised the child timeout to 300s for slower hosts.
+
+### 10.5 Still open
+- P-32 pending the client (final staff identifier and full login flow).
+- `BranchPolicy::viewAny` uses `branches.view` — the catalogue key is unverified.
+- Parent account creation/linking (P-01/P-29/P-32/P-04), reassignment (D-054),
+  and the nullable-parent migration on `basma_noor` remain untouched.

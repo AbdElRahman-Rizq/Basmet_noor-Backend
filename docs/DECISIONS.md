@@ -1040,3 +1040,24 @@ effective = (role_permissions ∪ grants) − denies
 - لا يوجد تسجيل ذاتي ولا endpoint لولي الأمر؛ هذا للموظفين فقط.
 
 **المرجع:** `PENDING_REQUIREMENTS.md P-32` · `GATE_D_EXECUTION_PLAN.md T-2.1/D0.4`.
+
+## D-059 — طلبات API غير المصادَقة تعيد 401 JSON دائمًا
+
+**التاريخ:** 2026-11-30 · **الحالة:** ✅ **معتمد** — سلوك ثابت للـ API.
+
+**السياق:** `Authenticate` في Laravel يعيد توجيه الضيف إلى المسار المسمّى `login`
+عندما لا يحمل الطلب `Accept: application/json`. لا يوجد مسار `login` في هذا
+المشروع، فكان أي طلب محمي بلا ترويسة Accept يفشل بـ 500
+(`Route [login] not defined`) بدل 401.
+
+**القرار:**
+- `redirectGuestsTo` يعيد `null` لكل مسار `api/*`، فيتولى `ApiExceptionRenderer`
+  إخراج مغلف 401 `UNAUTHENTICATED` القياسي.
+- مسارات الويب تحتفظ بسلوكها السابق (نفس تعبير التوجيه السابق).
+- `POST /login` المؤقت لم يتغير: 404 عند التعطيل، و401/422/429 كالسابق.
+
+**العواقب:**
+- لا يعتمد أي عميل على إعادة توجيه من الـ API؛ كل ضيف يحصل على JSON موحّد.
+- `GuestAuthenticationTest` يثبت السلوك بوجود ترويسة Accept وغيابها.
+
+**المرجع:** `bootstrap/app.php` · `tests/Feature/Api/GuestAuthenticationTest.php`.
