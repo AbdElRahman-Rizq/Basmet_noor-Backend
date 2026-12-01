@@ -36,6 +36,7 @@ use App\Http\Controllers\Api\V1\ShowReinforcerController;
 use App\Http\Controllers\Api\V1\UpdateAssessmentQuestionController;
 use App\Http\Controllers\Api\V1\UpdateBranchController;
 use App\Http\Controllers\Api\V1\UpdateCaseController;
+use App\Http\Controllers\Api\V1\UpdateChildController;
 use App\Http\Controllers\Api\V1\UpdateFunctionalScaleController;
 use App\Http\Controllers\Api\V1\UpdateKnowledgeSourceController;
 use App\Http\Controllers\Api\V1\UpdateReinforcerController;
@@ -145,6 +146,12 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:view,child')
         ->get('/children/{child}', ShowChildController::class);
+
+    // Children: approved administrative edit (D-064). Only age, nationality,
+    // and neighborhood are accepted; identity verification has its own future
+    // key and the child code/sequence number are immutable.
+    Route::middleware('can:update,child')
+        ->patch('/children/{child}', UpdateChildController::class);
 
     // Children: registration optionally against an existing parent account
     // (D-057 allows no parent). Identity is never derived from a phone number
