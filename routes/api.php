@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\ListAssessmentQuestionsController;
 use App\Http\Controllers\Api\V1\ListBranchesController;
 use App\Http\Controllers\Api\V1\ListCasesController;
 use App\Http\Controllers\Api\V1\ListChildrenController;
+use App\Http\Controllers\Api\V1\ListConsentTypesController;
 use App\Http\Controllers\Api\V1\ListFunctionalScalesController;
 use App\Http\Controllers\Api\V1\ListKnowledgeSourcesController;
 use App\Http\Controllers\Api\V1\ListReinforcersController;
@@ -48,6 +49,7 @@ use App\Models\AssessmentQuestion;
 use App\Models\Branch;
 use App\Models\CaseFile;
 use App\Models\Child;
+use App\Models\ConsentType;
 use App\Models\FunctionalScale;
 use App\Models\KnowledgeSource;
 use App\Models\ReinforcerCatalog;
@@ -137,6 +139,12 @@ Route::middleware(['auth:api', EnsureUserIsActive::class])->group(function () {
 
     Route::middleware('can:update,knowledgeSource')
         ->patch('/knowledge-sources/{knowledgeSource}', UpdateKnowledgeSourceController::class);
+
+    // Consent types: read-only list for child registration (D-050). No
+    // create/update/delete in V1 — the wording is unapproved placeholder
+    // text, so types are managed by seeder only.
+    Route::middleware('can:viewAny,'.ConsentType::class)
+        ->get('/consent-types', ListConsentTypesController::class);
 
     // Children: admin read scope only (T-3.10). The parent scope
     // (`children.view_own`) stays unused until parent authentication is
